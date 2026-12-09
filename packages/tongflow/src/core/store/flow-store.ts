@@ -131,6 +131,14 @@ export interface FlowCoreState {
      * stack. Commits with the same `source` coalesce while focus stays put.
      */
     commitHistory: (source?: string) => void;
+    /**
+     * Run `fn` as one undoable step: snapshot once up front (with `source`),
+     * then ignore every `commitHistory` made while `fn` runs, so all of its
+     * mutations (addNode, expands, removeNode, compose, updates, layout) undo
+     * together. Nested batches fold into the outermost one. `fn` must be
+     * synchronous.
+     */
+    historyBatch: <T>(fn: () => T, source?: string) => T;
     /** Break coalescing so the next commit with the same source starts fresh. */
     resetHistoryCoalescing: () => void;
     undo: () => void;
@@ -238,6 +246,8 @@ export function createFlowSlice(
         lastCommit.source = "";
         lastCommit.focusGen = -1;
     };
+    // Depth of active `historyBatch` calls; commits are swallowed while > 0.
+    let batchDepth = 0;
 
     const layoutSettleWatch: { scope: Set<string> | null; until: number } = {
         scope: null,
@@ -313,6 +323,8 @@ export function createFlowSlice(
         historyPast: [],
         historyFuture: [],
         commitHistory: (source) => {
+            // Inside a batch the outermost call already took the snapshot.
+            if (batchDepth > 0) return;
             const focusGen = currentFocusGeneration();
             if (
                 source &&
@@ -332,6 +344,15 @@ export function createFlowSlice(
                 ),
                 historyFuture: [],
             });
+        },
+        historyBatch: (fn, source) => {
+            get().commitHistory(source);
+            batchDepth++;
+            try {
+                return fn();
+            } finally {
+                batchDepth--;
+            }
         },
         resetHistoryCoalescing: resetCommitTracker,
         undo: () => {
