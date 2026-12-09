@@ -196,303 +196,308 @@ export function applyGraphPatch(
         return { ok: false, error: "empty patch" };
     }
 
-    // One history snapshot per patch → one undo reverts it all.
-    store.getState().commitHistory(options.historySource ?? "agent");
+    // The whole patch is one history batch → one undo reverts it all,
+    // including the per-node commits inside addNode / expands / removeNode.
+    return store.getState().historyBatch((): ToolResult => {
+        const pendingNodes = [...(patch.add_nodes ?? [])];
+        let pendingEdges = [...(patch.add_edges ?? [])];
 
-    const pendingNodes = [...(patch.add_nodes ?? [])];
-    let pendingEdges = [...(patch.add_edges ?? [])];
+        /* ---- structural pre-pass: reject shape-invalid edges ------------ */
 
-    /* ---- structural pre-pass: reject shape-invalid edges ------------ */
-
-    // Node types are known before anything materializes (aliases from this
-    // patch, existing nodes from the canvas), so alternation violations fail
-    // fast with a repair hint instead of half-applying.
-    const typeByAlias = new Map(pendingNodes.map((n) => [n.alias, n.type]));
-    const refType = (ref: string): string | undefined => {
-        const aliased = typeByAlias.get(ref);
-        if (aliased) return aliased;
-        const nodes = store.getState().nodes;
-        const resolved = resolveNodeRef(ref, nodes);
-        return resolved.id
-            ? nodes.find((n) => n.id === resolved.id)?.type
-            : undefined;
-    };
-    pendingEdges = pendingEdges.filter((e) => {
-        const error = edgeShapeError(refType(e.from), refType(e.to));
-        if (!error) return true;
-        record({
-            op: "add_edge",
-            ref: `${e.from}→${e.to}`,
-            ok: false,
-            error,
-            hint: "the graph must alternate: add node → data node → executable → data node → …",
+        // Node types are known before anything materializes (aliases from this
+        // patch, existing nodes from the canvas), so alternation violations fail
+        // fast with a repair hint instead of half-applying.
+        const typeByAlias = new Map(pendingNodes.map((n) => [n.alias, n.type]));
+        const refType = (ref: string): string | undefined => {
+            const aliased = typeByAlias.get(ref);
+            if (aliased) return aliased;
+            const nodes = store.getState().nodes;
+            const resolved = resolveNodeRef(ref, nodes);
+            return resolved.id
+                ? nodes.find((n) => n.id === resolved.id)?.type
+                : undefined;
+        };
+        pendingEdges = pendingEdges.filter((e) => {
+            const error = edgeShapeError(refType(e.from), refType(e.to));
+            if (!error) return true;
+            record({
+                op: "add_edge",
+                ref: `${e.from}→${e.to}`,
+                ok: false,
+                error,
+                hint: "the graph must alternate: add node → data node → executable → data node → …",
+            });
+            return false;
         });
-        return false;
-    });
 
-    /* ---- add_nodes + their first incoming edge (via expands) -------- */
+        /* ---- add_nodes + their first incoming edge (via expands) -------- */
 
-    for (const spec of pendingNodes) {
-        if (!isKnownNodeType(spec.type)) {
+        for (const spec of pendingNodes) {
+            if (!isKnownNodeType(spec.type)) {
+                record({
+                    op: "add_node",
+                    ref: spec.alias,
+                    ok: false,
+                    error: `unknown node type "${spec.type}"`,
+                    hint: `closest known types: ${closestNodeTypes(spec.type).join(", ")}`,
+                });
+                continue;
+            }
+            const { data, error } = attachmentData(spec, attachments);
+            if (error) {
+                record({ op: "add_node", ref: spec.alias, ok: false, error });
+                continue;
+            }
+
+            const nodeData: Record<string, unknown> = { ...data };
+            if (spec.pluginId) nodeData.pluginId = spec.pluginId;
+            if (spec.pluginModel) nodeData.pluginModel = spec.pluginModel;
+            if (spec.pluginParams && Object.keys(spec.pluginParams).length > 0)
+                nodeData.pluginParams = { ...spec.pluginParams };
+
+            // If this node's first incoming edge originates from an
+            // already-materialized node, create node+edge in one `expands` call:
+            // it derives handles and lays out the child.
+            const edgeIdx = pendingEdges.findIndex((e) => {
+                if (e.to !== spec.alias) return false;
+                const from = resolveNodeRef(
+                    e.from,
+                    store.getState().nodes,
+                    aliases,
+                );
+                return !!from.id;
+            });
+
+            let newId: string | undefined;
+            let reused = false;
+
+            if (edgeIdx >= 0) {
+                const edge = pendingEdges[edgeIdx];
+                const from = resolveNodeRef(
+                    edge.from,
+                    store.getState().nodes,
+                    aliases,
+                );
+                const before = new Set(store.getState().nodes.map((n) => n.id));
+                const ids = store
+                    .getState()
+                    .expands(from.id ?? null, [
+                        { type: spec.type, data: nodeData },
+                    ]);
+                newId = ids[0];
+                reused = newId !== undefined && before.has(newId);
+                if (newId) {
+                    pendingEdges.splice(edgeIdx, 1);
+                    const targetHandle = store
+                        .getState()
+                        .edges.find(
+                            (e) => e.source === from.id && e.target === newId,
+                        )?.targetHandle;
+                    if (targetHandle) {
+                        const used =
+                            usedTargetHandles.get(newId) ?? new Set<string>();
+                        used.add(targetHandle);
+                        usedTargetHandles.set(newId, used);
+                    }
+                }
+            } else {
+                newId = store.getState().addNode({
+                    type: spec.type,
+                    data: nodeData,
+                });
+            }
+
+            if (!newId) {
+                record({
+                    op: "add_node",
+                    ref: spec.alias,
+                    ok: false,
+                    error: "node creation failed",
+                });
+                continue;
+            }
+
+            aliases.set(spec.alias, newId);
             record({
                 op: "add_node",
                 ref: spec.alias,
-                ok: false,
-                error: `unknown node type "${spec.type}"`,
-                hint: `closest known types: ${closestNodeTypes(spec.type).join(", ")}`,
+                ok: true,
+                nodeId: newId,
+                ...(reused ? { reused: true } : {}),
             });
-            continue;
-        }
-        const { data, error } = attachmentData(spec, attachments);
-        if (error) {
-            record({ op: "add_node", ref: spec.alias, ok: false, error });
-            continue;
         }
 
-        const nodeData: Record<string, unknown> = { ...data };
-        if (spec.pluginId) nodeData.pluginId = spec.pluginId;
-        if (spec.pluginModel) nodeData.pluginModel = spec.pluginModel;
-        if (spec.pluginParams && Object.keys(spec.pluginParams).length > 0)
-            nodeData.pluginParams = { ...spec.pluginParams };
+        /* ---- remaining edges (cross-links, fan-ins) --------------------- */
 
-        // If this node's first incoming edge originates from an
-        // already-materialized node, create node+edge in one `expands` call:
-        // it derives handles and lays out the child.
-        const edgeIdx = pendingEdges.findIndex((e) => {
-            if (e.to !== spec.alias) return false;
-            const from = resolveNodeRef(
-                e.from,
-                store.getState().nodes,
-                aliases,
-            );
-            return !!from.id;
-        });
+        for (const spec of pendingEdges) {
+            const state = store.getState();
+            const from = resolveNodeRef(spec.from, state.nodes, aliases);
+            const to = resolveNodeRef(spec.to, state.nodes, aliases);
+            const refLabel = `${spec.from}→${spec.to}`;
 
-        let newId: string | undefined;
-        let reused = false;
+            const missing = !from.id ? spec.from : !to.id ? spec.to : undefined;
+            if (missing) {
+                record({
+                    op: "add_edge",
+                    ref: refLabel,
+                    ok: false,
+                    error:
+                        from.ambiguous || to.ambiguous
+                            ? `reference "${missing}" is ambiguous`
+                            : `reference "${missing}" not found`,
+                    hint: "use an alias from this patch or a short id from the canvas listing",
+                });
+                continue;
+            }
 
-        if (edgeIdx >= 0) {
-            const edge = pendingEdges[edgeIdx];
-            const from = resolveNodeRef(
-                edge.from,
-                store.getState().nodes,
-                aliases,
-            );
-            const before = new Set(store.getState().nodes.map((n) => n.id));
-            const ids = store
-                .getState()
-                .expands(from.id ?? null, [
-                    { type: spec.type, data: nodeData },
-                ]);
-            newId = ids[0];
-            reused = newId !== undefined && before.has(newId);
-            if (newId) {
-                pendingEdges.splice(edgeIdx, 1);
-                const targetHandle = store
-                    .getState()
-                    .edges.find(
-                        (e) => e.source === from.id && e.target === newId,
-                    )?.targetHandle;
-                if (targetHandle) {
-                    const used =
-                        usedTargetHandles.get(newId) ?? new Set<string>();
-                    used.add(targetHandle);
-                    usedTargetHandles.set(newId, used);
+            const fromNode = state.nodes.find((n) => n.id === from.id) as Node;
+            const toNode = state.nodes.find((n) => n.id === to.id) as Node;
+
+            const used = usedTargetHandles.get(toNode.id) ?? new Set<string>();
+            for (const e of state.edges) {
+                if (e.target === toNode.id && e.targetHandle) {
+                    // Existing single-value edges also occupy their handle;
+                    // batch/collect handles accept repeats and are re-picked by
+                    // resolveEdgeHandles anyway.
+                    used.add(e.targetHandle);
                 }
             }
-        } else {
-            newId = store.getState().addNode({
-                type: spec.type,
-                data: nodeData,
+
+            const derived = resolveEdgeHandles({
+                sourceType: fromNode.type,
+                targetType: toNode.type,
+                usedTargetHandles: used,
+                targetSpec: resolvedSpecForNodeType(toNode.type),
             });
-        }
+            const sourceHandle = spec.fromHandle ?? derived.sourceHandle;
+            const targetHandle = spec.toHandle ?? derived.targetHandle;
 
-        if (!newId) {
-            record({
-                op: "add_node",
-                ref: spec.alias,
-                ok: false,
-                error: "node creation failed",
-            });
-            continue;
-        }
+            const connection = {
+                source: fromNode.id,
+                target: toNode.id,
+                sourceHandle: sourceHandle ?? null,
+                targetHandle: targetHandle ?? null,
+            };
 
-        aliases.set(spec.alias, newId);
-        record({
-            op: "add_node",
-            ref: spec.alias,
-            ok: true,
-            nodeId: newId,
-            ...(reused ? { reused: true } : {}),
-        });
-    }
-
-    /* ---- remaining edges (cross-links, fan-ins) --------------------- */
-
-    for (const spec of pendingEdges) {
-        const state = store.getState();
-        const from = resolveNodeRef(spec.from, state.nodes, aliases);
-        const to = resolveNodeRef(spec.to, state.nodes, aliases);
-        const refLabel = `${spec.from}→${spec.to}`;
-
-        const missing = !from.id ? spec.from : !to.id ? spec.to : undefined;
-        if (missing) {
-            record({
-                op: "add_edge",
-                ref: refLabel,
-                ok: false,
-                error:
-                    from.ambiguous || to.ambiguous
-                        ? `reference "${missing}" is ambiguous`
-                        : `reference "${missing}" not found`,
-                hint: "use an alias from this patch or a short id from the canvas listing",
-            });
-            continue;
-        }
-
-        const fromNode = state.nodes.find((n) => n.id === from.id) as Node;
-        const toNode = state.nodes.find((n) => n.id === to.id) as Node;
-
-        const used = usedTargetHandles.get(toNode.id) ?? new Set<string>();
-        for (const e of state.edges) {
-            if (e.target === toNode.id && e.targetHandle) {
-                // Existing single-value edges also occupy their handle;
-                // batch/collect handles accept repeats and are re-picked by
-                // resolveEdgeHandles anyway.
-                used.add(e.targetHandle);
+            if (!isValidFlowConnection(connection, state.nodes, state.edges)) {
+                record({
+                    op: "add_edge",
+                    ref: refLabel,
+                    ok: false,
+                    error: `connection rejected (${fromNode.type} → ${toNode.type}${targetHandle ? ` on ${targetHandle}` : ""})`,
+                    hint: "check the catalog: the target field's modality must match the source output, and single-value inputs accept only one edge",
+                });
+                continue;
             }
+
+            const edge: Edge = {
+                id: createId(),
+                source: fromNode.id,
+                target: toNode.id,
+                type: "custom-edge",
+                ...(sourceHandle ? { sourceHandle } : {}),
+                ...(targetHandle ? { targetHandle } : {}),
+            };
+            store.getState().setEdges([...store.getState().edges, edge]);
+            if (targetHandle) {
+                used.add(targetHandle);
+                usedTargetHandles.set(toNode.id, used);
+            }
+
+            record({ op: "add_edge", ref: refLabel, ok: true });
         }
 
-        const derived = resolveEdgeHandles({
-            sourceType: fromNode.type,
-            targetType: toNode.type,
-            usedTargetHandles: used,
-            targetSpec: resolvedSpecForNodeType(toNode.type),
-        });
-        const sourceHandle = spec.fromHandle ?? derived.sourceHandle;
-        const targetHandle = spec.toHandle ?? derived.targetHandle;
+        /* ---- update_nodes ---------------------------------------------- */
 
-        const connection = {
-            source: fromNode.id,
-            target: toNode.id,
-            sourceHandle: sourceHandle ?? null,
-            targetHandle: targetHandle ?? null,
-        };
-
-        if (!isValidFlowConnection(connection, state.nodes, state.edges)) {
-            record({
-                op: "add_edge",
-                ref: refLabel,
-                ok: false,
-                error: `connection rejected (${fromNode.type} → ${toNode.type}${targetHandle ? ` on ${targetHandle}` : ""})`,
-                hint: "check the catalog: the target field's modality must match the source output, and single-value inputs accept only one edge",
-            });
-            continue;
+        for (const spec of patch.update_nodes ?? []) {
+            const state = store.getState();
+            const ref = resolveNodeRef(spec.id, state.nodes, aliases);
+            if (!ref.id) {
+                record({
+                    op: "update_node",
+                    ref: spec.id,
+                    ok: false,
+                    error: ref.ambiguous
+                        ? `reference "${spec.id}" is ambiguous`
+                        : `node "${spec.id}" not found`,
+                    hint: "re-read the canvas; the node may have been removed",
+                });
+                continue;
+            }
+            if ("prompt" in spec.data) {
+                record({
+                    op: "update_node",
+                    ref: spec.id,
+                    ok: false,
+                    error: "'prompt' is derived at run time and cannot be set",
+                    hint: "set the node's own fields (e.g. text, duration) instead",
+                });
+                continue;
+            }
+            // `updates()` replaces node.data wholesale — merge with the current
+            // data or it would wipe params and file keys. The patch-level commit
+            // already snapshotted history; skip per-update commits so one undo
+            // reverts the whole patch.
+            const node = state.nodes.find((n) => n.id === ref.id);
+            if (node) {
+                state.updates(
+                    ref.id,
+                    { ...node.data, ...spec.data },
+                    { history: false },
+                );
+            }
+            record({ op: "update_node", ref: spec.id, ok: true });
         }
 
-        const edge: Edge = {
-            id: createId(),
-            source: fromNode.id,
-            target: toNode.id,
-            type: "custom-edge",
-            ...(sourceHandle ? { sourceHandle } : {}),
-            ...(targetHandle ? { targetHandle } : {}),
-        };
-        store.getState().setEdges([...store.getState().edges, edge]);
-        if (targetHandle) {
-            used.add(targetHandle);
-            usedTargetHandles.set(toNode.id, used);
+        /* ---- remove_nodes ----------------------------------------------- */
+
+        for (const refStr of patch.remove_nodes ?? []) {
+            const state = store.getState();
+            const ref = resolveNodeRef(refStr, state.nodes, aliases);
+            if (!ref.id) {
+                record({
+                    op: "remove_node",
+                    ref: refStr,
+                    ok: false,
+                    error: ref.ambiguous
+                        ? `reference "${refStr}" is ambiguous`
+                        : `node "${refStr}" not found`,
+                });
+                continue;
+            }
+            store.getState().removeNode(ref.id);
+            record({ op: "remove_node", ref: refStr, ok: true });
         }
 
-        record({ op: "add_edge", ref: refLabel, ok: true });
-    }
-
-    /* ---- update_nodes ---------------------------------------------- */
-
-    for (const spec of patch.update_nodes ?? []) {
-        const state = store.getState();
-        const ref = resolveNodeRef(spec.id, state.nodes, aliases);
-        if (!ref.id) {
-            record({
-                op: "update_node",
-                ref: spec.id,
-                ok: false,
-                error: ref.ambiguous
-                    ? `reference "${spec.id}" is ambiguous`
-                    : `node "${spec.id}" not found`,
-                hint: "re-read the canvas; the node may have been removed",
-            });
-            continue;
-        }
-        if ("prompt" in spec.data) {
-            record({
-                op: "update_node",
-                ref: spec.id,
-                ok: false,
-                error: "'prompt' is derived at run time and cannot be set",
-                hint: "set the node's own fields (e.g. text, duration) instead",
-            });
-            continue;
-        }
-        // `updates()` replaces node.data wholesale — merge with the current
-        // data or it would wipe params and file keys. The patch-level commit
-        // already snapshotted history; skip per-update commits so one undo
-        // reverts the whole patch.
-        const node = state.nodes.find((n) => n.id === ref.id);
-        if (node) {
-            state.updates(
-                ref.id,
-                { ...node.data, ...spec.data },
-                { history: false },
+        // Tidy the components this patch touched. No separate history entry —
+        // the patch-level snapshot already covers it, so one undo still reverts
+        // the whole patch including the layout.
+        const touchedIds = results
+            .filter((r) => r.ok && r.nodeId)
+            .map((r) => r.nodeId as string);
+        for (const spec of patch.update_nodes ?? []) {
+            const ref = resolveNodeRef(
+                spec.id,
+                store.getState().nodes,
+                aliases,
             );
+            if (ref.id) touchedIds.push(ref.id);
         }
-        record({ op: "update_node", ref: spec.id, ok: true });
-    }
-
-    /* ---- remove_nodes ----------------------------------------------- */
-
-    for (const refStr of patch.remove_nodes ?? []) {
-        const state = store.getState();
-        const ref = resolveNodeRef(refStr, state.nodes, aliases);
-        if (!ref.id) {
-            record({
-                op: "remove_node",
-                ref: refStr,
-                ok: false,
-                error: ref.ambiguous
-                    ? `reference "${refStr}" is ambiguous`
-                    : `node "${refStr}" not found`,
-            });
-            continue;
+        if (touchedIds.length > 0) {
+            store.getState().autoLayout(touchedIds, { history: false });
         }
-        store.getState().removeNode(ref.id);
-        record({ op: "remove_node", ref: refStr, ok: true });
-    }
 
-    // Tidy the components this patch touched. No separate history entry —
-    // the patch-level snapshot already covers it, so one undo still reverts
-    // the whole patch including the layout.
-    const touchedIds = results
-        .filter((r) => r.ok && r.nodeId)
-        .map((r) => r.nodeId as string);
-    for (const spec of patch.update_nodes ?? []) {
-        const ref = resolveNodeRef(spec.id, store.getState().nodes, aliases);
-        if (ref.id) touchedIds.push(ref.id);
-    }
-    if (touchedIds.length > 0) {
-        store.getState().autoLayout(touchedIds, { history: false });
-    }
-
-    const failed = results.filter((r) => !r.ok);
-    return {
-        ok: failed.length === 0,
-        ...(failed.length > 0
-            ? {
-                  error: `${failed.length}/${results.length} step(s) failed`,
-              }
-            : {}),
-        steps: results,
-    } as ToolResult;
+        const failed = results.filter((r) => !r.ok);
+        return {
+            ok: failed.length === 0,
+            ...(failed.length > 0
+                ? {
+                      error: `${failed.length}/${results.length} step(s) failed`,
+                  }
+                : {}),
+            steps: results,
+        } as ToolResult;
+    }, options.historySource ?? "agent");
 }
 
 /* ------------------------------------------------------------------ */

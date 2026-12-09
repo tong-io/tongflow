@@ -81,6 +81,42 @@ describe("createFlowStore (headless)", () => {
         expect(store.getState().historyFuture).toHaveLength(0);
     });
 
+    it("historyBatch folds nested mutations into one undo step", () => {
+        const store = createFlowStore({ createId: seq() });
+        const kept = store.getState().addNode({ type: "textNode" });
+        const before = store.getState().historyPast.length;
+
+        const result = store.getState().historyBatch(() => {
+            const s = store.getState();
+            const a = s.addNode({ type: "textNode" });
+            s.expands(a, [{ type: "textGenImageNode" }]);
+            s.updates(kept, { texts: ["x"] });
+            // A nested batch folds into the outer one.
+            s.historyBatch(() => store.getState().removeNode(a));
+            return "done";
+        });
+
+        expect(result).toBe("done");
+        expect(store.getState().historyPast).toHaveLength(before + 1);
+        store.getState().undo();
+        expect(store.getState().nodes.map((n) => n.id)).toEqual([kept]);
+        expect(store.getState().nodes[0].data).toEqual({});
+        expect(store.getState().edges).toHaveLength(0);
+    });
+
+    it("historyBatch releases the batch when fn throws", () => {
+        const store = createFlowStore({ createId: seq() });
+        expect(() =>
+            store.getState().historyBatch(() => {
+                store.getState().addNode({ type: "textNode" });
+                throw new Error("boom");
+            }),
+        ).toThrow("boom");
+        const before = store.getState().historyPast.length;
+        store.getState().addNode({ type: "textNode" });
+        expect(store.getState().historyPast).toHaveLength(before + 1);
+    });
+
     it("removeNode drops attached edges; pruneEdgesOf handles host removals", () => {
         const store = createFlowStore({ createId: seq() });
         const s = store.getState();

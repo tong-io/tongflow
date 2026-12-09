@@ -259,4 +259,50 @@ describe("applyGraphPatch", () => {
         expect(result.ok).toBe(true);
         expect(store.getState().edges).toHaveLength(1);
     });
+
+    it("one patch is one undo step, however many nodes it creates", () => {
+        const result = applyGraphPatch(
+            store,
+            {
+                add_nodes: [
+                    { alias: "add1", type: "addImageNode", fromAttachment: 1 },
+                    { alias: "src", type: "imageNode", fromAttachment: 1 },
+                    { alias: "genVid", type: "imageGenVideoNode" },
+                    { alias: "vid", type: "videoNode" },
+                ],
+                add_edges: [
+                    { from: "add1", to: "src" },
+                    { from: "src", to: "genVid" },
+                    { from: "genVid", to: "vid" },
+                ],
+            },
+            { attachments: ATTACHMENTS },
+        );
+        expect(result.ok).toBe(true);
+        expect(store.getState().nodes).toHaveLength(4);
+        expect(store.getState().historyPast).toHaveLength(1);
+
+        store.getState().undo();
+        expect(store.getState().nodes).toHaveLength(0);
+        expect(store.getState().edges).toHaveLength(0);
+    });
+
+    it("patches sharing a history source undo together", () => {
+        const opts = { historySource: "agent:turn-1" };
+        applyGraphPatch(
+            store,
+            { add_nodes: [{ alias: "a", type: "textNode" }] },
+            opts,
+        );
+        applyGraphPatch(
+            store,
+            { add_nodes: [{ alias: "b", type: "textGenImageNode" }] },
+            opts,
+        );
+        expect(store.getState().nodes).toHaveLength(2);
+        expect(store.getState().historyPast).toHaveLength(1);
+
+        store.getState().undo();
+        expect(store.getState().nodes).toHaveLength(0);
+    });
 });
