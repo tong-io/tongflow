@@ -15,6 +15,7 @@ const KNOWN_TASK_ERROR_CODES = new Set([
     "task_not_found",
     "workflow_invalid",
     "task_failed_to_start",
+    "task_stale",
     "missing_api_key",
     "modal_payment_required",
 ]);
@@ -52,6 +53,7 @@ export function shouldOfferSupport(e: CodedTaskError): boolean {
     }
     return (
         e.errorCode === "task_failed_to_start" ||
+        e.errorCode === "task_stale" ||
         e.errorCode === "executor_provision_failed"
     );
 }
