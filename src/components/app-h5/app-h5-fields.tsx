@@ -4,8 +4,8 @@ import { FileIcon, Loader2, Minus, Plus, X } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useRef, useState } from "react";
 import type { AppField, AppFieldValue, AppParam } from "@/lib/app/app-snapshot";
-import { MODEL_FILE_ACCEPT } from "../workspace/app-view/model-file-accept";
 import { type AppH5Backend, AppH5Error } from "./app-h5-model";
+import { MODEL_FILE_ACCEPT } from "./model-file-accept";
 
 const MAX_FILES = 9;
 
@@ -76,9 +76,9 @@ function FieldLabel({
     );
 }
 
-function useFieldLabel() {
+export function useFieldLabel() {
     const t = useTranslations();
-    return (field: AppField) =>
+    return (field: Pick<AppField, "label" | "dataType">) =>
         field.label?.trim() ||
         t(`Workspace.appView.fieldType.${field.dataType}`);
 }
@@ -316,9 +316,9 @@ export function AppH5FieldCard({
 /* Exposed parameters                                                  */
 /* ------------------------------------------------------------------ */
 
-function useParamLabel() {
+export function useParamLabel() {
     const t = useTranslations("Workspace.nodes");
-    return (param: AppParam) => {
+    return (param: Pick<AppParam, "field">) => {
         for (const ns of ["common", "params"]) {
             const key = `${ns}.${param.field}`;
             if (t.has(key)) return t(key);
@@ -327,7 +327,7 @@ function useParamLabel() {
     };
 }
 
-function useNodeTitle() {
+export function useNodeTitle() {
     const t = useTranslations("Workspace.nodes.titles");
     return (nodeType: string, label?: string) => {
         if (label?.trim()) return label.trim();

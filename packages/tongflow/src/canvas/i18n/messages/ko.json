@@ -29,7 +29,7 @@
         "modeSwitch": {
             "createMode": "생성 모드",
             "executeMode": "실행 모드",
-            "appMode": "앱 모드",
+            "appMode": "앱으로 게시",
             "upgradeRequired": "실행 모드를 사용하려면 업그레이드하세요"
         },
         "appView": {

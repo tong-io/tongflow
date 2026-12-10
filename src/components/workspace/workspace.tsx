@@ -5,8 +5,8 @@
  *
  * Owns everything that is not the canvas itself: local persistence and
  * restore, the bundled example on first launch, workflow recovery, feature
- * preload, the app-mode overlay, navigation / title / undo / tidy / mode
- * controls and onboarding. The canvas proper is `FlowCanvas`.
+ * preload, the "publish as App" mode (phone preview + publish panel),
+ * navigation / title / undo / tidy / mode controls and onboarding. The canvas proper is `FlowCanvas`.
  */
 
 import type { Edge, Node } from "@xyflow/react";
@@ -22,7 +22,9 @@ import { useWorkflowRecovery } from "@/hooks/use-workflow-recovery";
 import { AgentHighlights } from "./agent/agent-highlights";
 import { AgentPanel } from "./agent/agent-panel";
 import { AgentToggleButton } from "./agent/agent-toggle-button";
-import { AppView } from "./app-view/app-view";
+import { PublishPanel } from "./app-publish/publish-panel";
+import { PublishPreview } from "./app-publish/publish-preview";
+import { usePublishMode } from "./app-publish/use-publish-mode";
 import { BrandWordmark } from "./brand-wordmark";
 import { ModeSwitch } from "./mode-switch";
 import { OnboardingGate } from "./onboarding/onboarding-gate";
@@ -45,11 +47,13 @@ function WorkspaceInner({
     const tIndex = useTranslations("Index");
     const locale = useLocale();
 
-    // App mode replaces the canvas with a form view. The ReactFlow tree stays
-    // mounted (visibility-hidden) so SSE output application and workflow
-    // recovery keep working while it's covered.
+    // "Publish as App" covers the canvas with a phone preview of the App and
+    // puts the publish panel on the right. The ReactFlow tree stays mounted
+    // (visibility-hidden) so SSE output application and workflow recovery
+    // keep working while it's covered.
     const workspaceMode = useTaskStore((state) => state.workspaceMode);
     const isAppMode = workspaceMode === "app";
+    usePublishMode(isAppMode);
 
     // Preload feature data
     usePreloadFeatures();
@@ -193,18 +197,19 @@ function WorkspaceInner({
                     <SmartIsland />
                 </FlowCanvas>
 
-                {isAppMode && (
-                    <div className="absolute inset-0 z-5 overflow-y-auto bg-background">
-                        <AppView />
-                    </div>
-                )}
+                {isAppMode && <PublishPreview />}
 
                 <div className="absolute left-5 top-5 z-10 flex items-center gap-3">
                     <BrandWordmark />
                     <WorkflowTitleMenu />
                     <WorkspaceLeftNav />
-                    <UndoRedoButtons />
-                    <TidyLayoutButton />
+                    {/* Canvas tools act on a canvas the publish mode hides. */}
+                    {!isAppMode && (
+                        <>
+                            <UndoRedoButtons />
+                            <TidyLayoutButton />
+                        </>
+                    )}
                 </div>
 
                 <div className="absolute right-5 top-5 z-10 flex items-center gap-3">
@@ -218,8 +223,8 @@ function WorkspaceInner({
 
                 <OnboardingGate />
             </div>
-            {/* Side-panel agent: the canvas gives way; not in App mode. */}
-            {!isAppMode && <AgentPanel />}
+            {/* Right side: the agent, or the publish panel in App mode. */}
+            {isAppMode ? <PublishPanel /> : <AgentPanel />}
             <AgentHighlights />
         </div>
     );

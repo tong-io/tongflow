@@ -142,12 +142,21 @@ export function AppH5({
     backend,
     storageKey,
     initialNotice,
+    embedded = false,
+    describeRefusal,
 }: {
     view: AppH5View;
     backend: AppH5Backend;
     /** Where to remember the live run so a reload resumes it. */
     storageKey?: string;
     initialNotice?: AppH5NoticeKind;
+    /** Inside the editor's phone preview rather than a page of its own. */
+    embedded?: boolean;
+    /**
+     * Explains a refused run in this host's words (the editor preview talks
+     * to the author, not a link holder); `null` falls back to the default.
+     */
+    describeRefusal?: (code: string, detail?: string) => string | null;
 }) {
     const t = useTranslations("AppPage");
     const [values, setValues] = useState(() => initialFormValues(view));
@@ -170,7 +179,7 @@ export function AppH5({
 
     if (notice) {
         return (
-            <AppH5Frame>
+            <AppH5Frame embedded={embedded}>
                 <AppH5Notice kind={notice} />
             </AppH5Frame>
         );
@@ -178,10 +187,13 @@ export function AppH5({
 
     const busy = state.phase === "starting" || state.phase === "running";
     const showForm = !busy && state.phase !== "done";
-    const inlineMessage =
-        failedCode && MESSAGE_FOR_CODE[failedCode]
-            ? t(MESSAGE_FOR_CODE[failedCode])
-            : null;
+    const failedDetail = state.phase === "failed" ? state.detail : undefined;
+    const inlineMessage = failedCode
+        ? (describeRefusal?.(failedCode, failedDetail) ??
+          (MESSAGE_FOR_CODE[failedCode]
+              ? t(MESSAGE_FOR_CODE[failedCode])
+              : null))
+        : null;
     const runFailed = state.phase === "failed" && !inlineMessage;
 
     const generate = () => {
@@ -190,7 +202,7 @@ export function AppH5({
     };
 
     return (
-        <AppH5Frame>
+        <AppH5Frame embedded={embedded}>
             <Hero
                 view={view}
                 coverUrl={view.cover ? backend.fileUrl(view.cover) : undefined}

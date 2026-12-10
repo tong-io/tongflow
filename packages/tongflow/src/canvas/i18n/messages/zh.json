@@ -29,7 +29,7 @@
         "modeSwitch": {
             "createMode": "创作模式",
             "executeMode": "执行模式",
-            "appMode": "应用模式",
+            "appMode": "发布为 App",
             "upgradeRequired": "升级订阅以解锁执行模式"
         },
         "appView": {

@@ -29,7 +29,7 @@
         "modeSwitch": {
             "createMode": "Create Mode",
             "executeMode": "Execute Mode",
-            "appMode": "App Mode",
+            "appMode": "Publish as App",
             "upgradeRequired": "Upgrade to unlock Execute Mode"
         },
         "appView": {

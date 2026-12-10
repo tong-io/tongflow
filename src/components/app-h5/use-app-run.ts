@@ -5,6 +5,7 @@ import type { AppRunRequest } from "@/lib/app/app-snapshot";
 import {
     type AppH5Backend,
     AppH5Error,
+    CANCELLED,
     type RunState,
     reduceRunFrame,
     runningState,
@@ -145,10 +146,22 @@ export function useAppRun(backend: AppH5Backend, storageKey?: string) {
                 commit(runningState(taskId));
                 follow(taskId);
             } catch (error) {
-                commit({
-                    phase: "failed",
-                    code: error instanceof AppH5Error ? error.code : "NETWORK",
-                });
+                // The backend asked first and the user said no: back to the form.
+                if (error instanceof AppH5Error && error.code === CANCELLED) {
+                    commit({ phase: "idle" });
+                    return;
+                }
+                commit(
+                    error instanceof AppH5Error
+                        ? {
+                              phase: "failed",
+                              code: error.code,
+                              ...(error.message !== error.code
+                                  ? { detail: error.message }
+                                  : {}),
+                          }
+                        : { phase: "failed", code: "NETWORK" },
+                );
             }
         },
         [backend, commit, follow, storageKey],

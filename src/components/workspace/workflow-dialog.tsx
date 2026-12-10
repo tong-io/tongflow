@@ -2,6 +2,7 @@
 
 import { type Edge, type Node, useReactFlow } from "@xyflow/react";
 import {
+    AppWindow,
     Box,
     Download,
     File as FileIcon,
@@ -60,6 +61,7 @@ const WorkflowCard = memo(function WorkflowCard({
     onLoad: (workflow: Workflow) => void;
 }) {
     const t = useTranslations("Workspace.dialog");
+    const tApp = useTranslations("AppPublish.list");
     const [isPlaying, setIsPlaying] = useState(false);
     const cover = data.cover;
     const coverUrl = cover ? getFileUrl(cover) : "";
@@ -190,6 +192,17 @@ const WorkflowCard = memo(function WorkflowCard({
                 </Button>
             </div>
 
+            {data.app && (
+                <div
+                    className={`absolute top-2 left-2 flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold pointer-events-none ${data.app.status === "live" ? "bg-sky-500 text-white" : "bg-black/50 text-white/80 backdrop-blur-sm"}`}
+                >
+                    <AppWindow className="size-3" />
+                    {data.app.status === "live"
+                        ? tApp("badgeLive")
+                        : tApp("badgeOffline")}
+                </div>
+            )}
+
             {cover && coverType && (
                 <div className="absolute top-2 right-2 bg-black/50 backdrop-blur-sm rounded-full p-1.5 pointer-events-none">
                     <span className="text-white">{getTypeIcon()}</span>
@@ -207,8 +220,10 @@ interface WorkflowDialogProps {
 
 export function WorkflowDialog({ trigger, tooltip }: WorkflowDialogProps) {
     const t = useTranslations("Workspace.dialog");
+    const tApp = useTranslations("AppPublish.list");
     const { fitView } = useReactFlow();
     const [open, setOpen] = useState(false);
+    const [onlyApps, setOnlyApps] = useState(false);
     const [workflows, setWorkflows] = useState<Workflow[]>([]);
     const [loading, setLoading] = useState(false);
     const [loadingMore, setLoadingMore] = useState(false);
@@ -220,7 +235,9 @@ export function WorkflowDialog({ trigger, tooltip }: WorkflowDialogProps) {
         setLoading(true);
         setPage(1);
         try {
-            const { workflows: data, pagination } = await listWorkflows(1, 12);
+            const { workflows: data, pagination } = await listWorkflows(1, 12, {
+                onlyApps,
+            });
             setWorkflows(data);
             setHasMore(pagination?.hasMore ?? false);
         } catch (error) {
@@ -229,7 +246,7 @@ export function WorkflowDialog({ trigger, tooltip }: WorkflowDialogProps) {
         } finally {
             setLoading(false);
         }
-    }, [t]);
+    }, [t, onlyApps]);
 
     const loadMore = useCallback(async () => {
         if (loadingMore || !hasMore) return;
@@ -240,6 +257,7 @@ export function WorkflowDialog({ trigger, tooltip }: WorkflowDialogProps) {
             const { workflows: data, pagination } = await listWorkflows(
                 nextPage,
                 12,
+                { onlyApps },
             );
             setWorkflows((prev) => [...prev, ...data]);
             setPage(nextPage);
@@ -249,7 +267,7 @@ export function WorkflowDialog({ trigger, tooltip }: WorkflowDialogProps) {
         } finally {
             setLoadingMore(false);
         }
-    }, [loadingMore, hasMore, page]);
+    }, [loadingMore, hasMore, page, onlyApps]);
 
     const handleScroll = useCallback(() => {
         const container = scrollContainerRef.current;
@@ -354,6 +372,16 @@ export function WorkflowDialog({ trigger, tooltip }: WorkflowDialogProps) {
                             className={`size-4 ${loading ? "animate-spin" : ""}`}
                         />
                     </Button>
+                    <Button
+                        variant={onlyApps ? "default" : "outline"}
+                        size="sm"
+                        aria-pressed={onlyApps}
+                        onClick={() => setOnlyApps((v) => !v)}
+                        className="ml-auto mr-8 h-8 gap-1.5"
+                    >
+                        <AppWindow className="size-4" />
+                        {tApp("filterApps")}
+                    </Button>
                 </div>
 
                 <div
@@ -369,10 +397,12 @@ export function WorkflowDialog({ trigger, tooltip }: WorkflowDialogProps) {
                         <div className="h-full flex flex-col items-center justify-center gap-2">
                             <WorkflowIcon className="size-16 text-muted-foreground" />
                             <p className="text-muted-foreground">
-                                {t("noWorkflows")}
+                                {onlyApps ? tApp("noApps") : t("noWorkflows")}
                             </p>
                             <p className="text-sm text-muted-foreground">
-                                {t("savedWorkflowsHint")}
+                                {onlyApps
+                                    ? tApp("noAppsHint")
+                                    : t("savedWorkflowsHint")}
                             </p>
                         </div>
                     ) : (
