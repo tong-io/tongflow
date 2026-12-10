@@ -73,9 +73,6 @@ const selector = (state: FlowState) => ({
     workflowId: state.workflowId,
     workflowName: state.workflowName,
     workflowDescription: state.workflowDescription,
-    setWorkflowName: state.setWorkflowName,
-    setWorkflowId: state.setWorkflowId,
-    setWorkflowDescription: state.setWorkflowDescription,
 });
 
 export default function SmartIsland() {
@@ -91,9 +88,6 @@ export default function SmartIsland() {
         workflowId,
         workflowName,
         workflowDescription,
-        setWorkflowName,
-        setWorkflowId,
-        setWorkflowDescription,
     } = useFlow(useShallow(selector));
 
     const t = useTranslations("Workspace.smartIsland");
@@ -139,15 +133,14 @@ export default function SmartIsland() {
         isSaving,
         handleExecuteClick,
         handleSaveAndExecute,
+        paidPlugins,
+        handleSwitchPlugin,
     } = useWorkflowExecution({
         nodes,
         edges,
         workflowId,
         workflowName,
         workflowDescription,
-        setWorkflowId,
-        setWorkflowName,
-        setWorkflowDescription,
         defaultWorkflowName: tIndex("title"),
         t,
     });
@@ -176,6 +169,8 @@ export default function SmartIsland() {
                     onDescriptionChange={setTempDescription}
                     onConfirm={handleSaveAndExecute}
                     isSaving={isSaving}
+                    paidPlugins={paidPlugins}
+                    onSwitchPlugin={handleSwitchPlugin}
                 />
                 <div className="flex flex-col items-center gap-2">
                     <ExecutionStatusLine />
