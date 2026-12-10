@@ -11,10 +11,12 @@ export function AppLinkPage({
     token,
     view,
     notice,
+    runsAs,
 }: {
     token: string;
     view: AppH5View | null;
     notice?: AppH5NoticeKind;
+    runsAs: "author" | "viewer";
 }) {
     const backend = useMemo(() => createLinkBackend(token), [token]);
     const empty: AppH5View = {
@@ -29,6 +31,8 @@ export function AppLinkPage({
             view={view ?? empty}
             backend={backend}
             storageKey={`tongflow-app-run:${token}`}
+            formStorageKey={`tongflow-app-form:${token}`}
+            runsAs={runsAs}
             initialNotice={notice ?? (view ? undefined : "notFound")}
         />
     );

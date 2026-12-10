@@ -10,15 +10,15 @@
  * key unset) or a busy server do not count.
  */
 
-import { and, eq, isNull, lt, or, sql } from "drizzle-orm";
 import { nanoid } from "nanoid";
 import { type NextRequest, NextResponse } from "next/server";
 import { logger } from "tongflow";
-import { apps, getDb, tasks } from "@/db";
+import { getDb, tasks } from "@/db";
 import { materializeAppRun } from "@/lib/app/app-snapshot";
+import { getAppStore } from "@/lib/app/app-store.server";
 import {
     appError,
-    appNotReadyReason,
+    appNotReady,
     isAppUploadKey,
     parseSnapshot,
     resolveAppLink,
@@ -64,16 +64,24 @@ export async function POST(
             });
         }
 
-        const notReady = await appNotReadyReason(snapshot);
+        const store = getAppStore();
+        const notReady = await appNotReady(snapshot);
         if (notReady) {
             logger.warn(
-                `[API /api/app/run] app=${app.id} not ready: ${notReady}`,
+                `[API /api/app/run] app=${app.id} not ready: ${notReady.message}`,
             );
-            return appError(
-                409,
-                "APP_NOT_READY",
-                "This App cannot run right now. Contact the person who shared it.",
-            );
+            // Run as the viewer, it is their own setup to fix (e.g. a key
+            // missing from their settings): say what. Run as the author, the
+            // link holder can only tell the author.
+            return store.runsAs === "viewer"
+                ? appError(409, "APP_NOT_READY", notReady.message, {
+                      reason: notReady,
+                  })
+                : appError(
+                      409,
+                      "APP_NOT_READY",
+                      "This App cannot run right now. Contact the person who shared it.",
+                  );
         }
 
         const concurrency = await checkConcurrentTaskLimit();
@@ -87,25 +95,11 @@ export async function POST(
 
         // Take one run from the link's allowance atomically, so concurrent
         // clicks never overshoot the limit.
-        const db = await getDb();
-        const counted = await db
-            .update(apps)
-            .set({ runCount: sql`${apps.runCount} + 1` })
-            .where(
-                and(
-                    eq(apps.id, app.id),
-                    eq(apps.status, "live"),
-                    or(isNull(apps.maxRuns), lt(apps.runCount, apps.maxRuns)),
-                ),
-            )
-            .returning({ id: apps.id });
-        if (counted.length === 0) {
-            const now = await db.query.apps.findFirst({
-                where: eq(apps.id, app.id),
-            });
-            if (!now || now.status !== "live") {
-                return appError(410, "APP_OFFLINE", "This App is offline.");
-            }
+        const taken = await store.takeRun(app.id);
+        if (taken === "offline") {
+            return appError(410, "APP_OFFLINE", "This App is offline.");
+        }
+        if (taken === "limit") {
             return appError(
                 403,
                 "APP_RUN_LIMIT_REACHED",
@@ -113,6 +107,7 @@ export async function POST(
             );
         }
 
+        const db = await getDb();
         const taskId = nanoid();
         await db.insert(tasks).values({
             id: taskId,

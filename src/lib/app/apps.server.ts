@@ -5,7 +5,7 @@ import type { Edge, Node } from "@xyflow/react";
 import { eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { isBrowserPlugin } from "tongflow";
-import { apps, getDb, tasks } from "@/db";
+import { getDb, tasks } from "@/db";
 import { findMissingRequiredKey } from "@/lib/plugins/missing-env-key";
 import { loadPluginEnvDecls } from "@/lib/plugins/plugin-env-manifests.server";
 import {
@@ -21,8 +21,9 @@ import {
     appSnapshotView,
     buildAppSnapshot,
 } from "./app-snapshot";
+import { type AppRow, getAppStore } from "./app-store.server";
 
-export type AppRow = typeof apps.$inferSelect;
+export type { AppRow };
 
 /** Error codes the App endpoints answer with (`{ error, code }`). */
 export type AppErrorCode =
@@ -108,11 +109,7 @@ export async function canReadAppFile(
 /** The App behind a share-link token, if the link is current. */
 export async function findAppByToken(token: string): Promise<AppRow | null> {
     if (!token || token.length > 128) return null;
-    const db = await getDb();
-    const app = await db.query.apps.findFirst({
-        where: eq(apps.token, token),
-    });
-    return app ?? null;
+    return getAppStore().findByToken(token);
 }
 
 /**
@@ -164,6 +161,7 @@ export function authorAppView(app: AppRow, currentFlow: string | null) {
     const snapshot = parseSnapshot(app);
     return {
         id: app.id,
+        runsAs: getAppStore().runsAs,
         workflowId: app.workflowId,
         token: app.token,
         path: `/app/${app.token}`,
@@ -236,24 +234,41 @@ export function snapshotFromFlow(args: {
     return built;
 }
 
+/** Why a snapshot cannot run right now. */
+export type AppNotReady =
+    | { code: "pluginNotInstalled"; pluginId: string; message: string }
+    | { code: "missingKey"; key: string; url?: string; message: string };
+
 /**
- * Why the server cannot run this snapshot right now (a plugin was removed or
- * a required key is unset) — the author's problem, reported to the link
- * holder without spending one of the link's runs.
+ * Why this snapshot cannot run right now for the current user (a plugin
+ * was removed, or a required key is unset in their settings). Checked
+ * before a run is accepted, so it never spends one of the link's runs.
  */
-export async function appNotReadyReason(
+export async function appNotReady(
     snapshot: AppSnapshot,
-): Promise<string | null> {
+): Promise<AppNotReady | null> {
     const stored = await loadEnvStore();
     const decls = loadPluginEnvDecls();
     for (const node of snapshot.workflow.executableNodes) {
         if (!node.pluginId || !getPluginConfig(node.pluginId)) {
-            return `plugin ${node.pluginId || node.feature} is not installed`;
+            const pluginId = node.pluginId || node.feature;
+            return {
+                code: "pluginNotInstalled",
+                pluginId,
+                message: `plugin ${pluginId} is not installed`,
+            };
         }
         const missing = findMissingRequiredKey(decls, node.pluginId, (key) =>
             Boolean(stored[key]?.trim() || process.env[key]?.trim()),
         );
-        if (missing) return `${missing.key} is not set`;
+        if (missing) {
+            return {
+                code: "missingKey",
+                key: missing.key,
+                ...(missing.url ? { url: missing.url } : {}),
+                message: `${missing.key} is not set`,
+            };
+        }
     }
     return null;
 }

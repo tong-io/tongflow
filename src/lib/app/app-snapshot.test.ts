@@ -3,7 +3,10 @@ import { describe, expect, it } from "vitest";
 import exampleWorkflow from "../../../packages/tongflow/test/fixtures/example.json";
 import {
     type AppSnapshot,
+    appSnapshotAllFileKeys,
+    appSnapshotFileKeys,
     buildAppSnapshot,
+    mapAppSnapshotFileKeys,
     materializeAppRun,
 } from "./app-snapshot";
 
@@ -128,6 +131,40 @@ describe("buildAppSnapshot", () => {
                 exposedParams: [],
             }),
         ).toEqual({ ok: false, error: { code: "nothingToRun" } });
+    });
+});
+
+describe("snapshot file keys", () => {
+    // The cat prompt becomes a locked image; the mouse prompt an image field
+    // with a default.
+    const withFiles = () =>
+        withData(
+            CAT_TEXT,
+            { locked: true, fileKeys: ["tasks/t1/locked.png"] },
+            withData(MOUSE_ADD, { fileKeys: ["uploads/shown.png"] }),
+        );
+
+    it("collects shown and locked files", () => {
+        const snap = snapshotOf(build({ nodes: withFiles() }));
+        const all = appSnapshotAllFileKeys(snap);
+        expect(all.has("tasks/t1/locked.png")).toBe(true);
+        expect(appSnapshotFileKeys(snap).has("tasks/t1/locked.png")).toBe(
+            false,
+        );
+    });
+
+    it("rewrites every key without touching the original", () => {
+        const snap = snapshotOf(build({ nodes: withFiles() }));
+        const moved = mapAppSnapshotFileKeys(snap, (k) => `moved/${k}`);
+        for (const k of appSnapshotAllFileKeys(moved)) {
+            expect(k.startsWith("moved/")).toBe(true);
+        }
+        expect(appSnapshotAllFileKeys(moved).size).toBe(
+            appSnapshotAllFileKeys(snap).size,
+        );
+        expect(appSnapshotAllFileKeys(snap).has("tasks/t1/locked.png")).toBe(
+            true,
+        );
     });
 });
 

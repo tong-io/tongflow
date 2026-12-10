@@ -18,6 +18,8 @@ import type { AppH5View } from "../../app-h5/app-h5-model";
 /** The App as the publish panel sees it (`GET /api/workflow/<id>/app`). */
 export interface AuthorApp {
     id: number;
+    /** Whose run a link run is (see the App store): limits and revoking are the author's only when it is theirs. */
+    runsAs: "author" | "viewer";
     workflowId: number;
     token: string;
     path: string;

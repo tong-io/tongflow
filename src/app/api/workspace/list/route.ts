@@ -1,8 +1,9 @@
-import { and, desc, eq, isNotNull, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { logger } from "tongflow";
 import { getDb } from "@/db";
-import { apps, workflows } from "@/db/schema";
+import { workflows } from "@/db/schema";
+import { getAppStore } from "@/lib/app/app-store.server";
 
 /**
  * GET /api/workspace/list?page=&limit=&apps=1
@@ -17,33 +18,40 @@ export async function GET(request: Request) {
         const offset = (page - 1) * limit;
         const onlyApps = searchParams.get("apps") === "1";
 
+        // Apps may live apart from the workflows (a shared directory), so
+        // they are looked up on their own rather than joined.
+        const appStatus = new Map(
+            (await getAppStore().listOwn()).map((a) => [
+                a.workflowId,
+                a.status,
+            ]),
+        );
+
         const db = await getDb();
         const where = and(
             eq(workflows.deleted, false),
-            onlyApps ? isNotNull(apps.id) : undefined,
+            onlyApps ? inArray(workflows.id, [...appStatus.keys()]) : undefined,
         );
 
         const countResult = await db
             .select({ count: sql<number>`count(*)` })
             .from(workflows)
-            .leftJoin(apps, eq(apps.workflowId, workflows.id))
             .where(where);
         const total = Number(countResult[0]?.count || 0);
 
         const rows = await db
-            .select({ workflow: workflows, appStatus: apps.status })
+            .select()
             .from(workflows)
-            .leftJoin(apps, eq(apps.workflowId, workflows.id))
             .where(where)
             .orderBy(desc(workflows.updatedAt))
             .limit(limit)
             .offset(offset);
 
         return NextResponse.json({
-            workflows: rows.map(({ workflow, appStatus }) => ({
-                ...workflow,
-                app: appStatus ? { status: appStatus } : null,
-            })),
+            workflows: rows.map((workflow) => {
+                const status = appStatus.get(workflow.id);
+                return { ...workflow, app: status ? { status } : null };
+            }),
             pagination: {
                 page,
                 limit,

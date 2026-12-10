@@ -228,7 +228,9 @@
         "saved": "Saved! Re-run the node and you're good.",
         "done": "Done",
         "bodyAgent": "{key} isn't set yet. Use the button below to create one, paste it here and save, and the agent is ready to chat.",
-        "savedAgent": "Saved! Head back to the agent and carry on."
+        "savedAgent": "Saved! Head back to the agent and carry on.",
+        "bodyApp": "This App runs with your own {key}. Create one with the button below, paste it here, save, and tap Generate again.",
+        "savedApp": "Saved! Head back to the App and tap Generate again."
     },
     "portfolio": {
         "title": "My Portfolio",
@@ -350,7 +352,11 @@
         "limitTitle": "This link has been used up",
         "limitHint": "The author set a limit on how many times this link can run. Ask them to raise it or send you a new link.",
         "notFoundTitle": "This link no longer works",
-        "notFoundHint": "The author may have replaced it. Ask the person who shared it for the new link."
+        "notFoundHint": "The author may have replaced it. Ask the person who shared it for the new link.",
+        "failedHintViewer": "Give it another try.",
+        "setupTitle": "One setup step left",
+        "addKey": "Add API key",
+        "openSettings": "Open settings"
     },
     "AppPublish": {
         "title": "Publish as App",
@@ -379,6 +385,7 @@
         "qrCode": "QR code",
         "qrHint": "Scan with a phone to open",
         "runCount": "{count, plural, one {# run} other {# runs}} so far",
+        "viewerRunsNote": "People who open the link sign in and run it with their own account and API keys. Their results stay in their own space.",
         "limitLabel": "limit",
         "limitNone": "none",
         "limitInvalid": "The limit must be a whole number above zero. Leave it empty for no limit.",

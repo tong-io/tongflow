@@ -295,6 +295,17 @@ function RunLimit() {
 
     if (!app) return null;
 
+    // Each opener runs it on their own account: no allowance of the
+    // author's to cap, and the link stays as shared.
+    if (app.runsAs === "viewer") {
+        return (
+            <div className="flex flex-col gap-1 text-xs text-muted-foreground">
+                <span>{t("runCount", { count: app.runCount })}</span>
+                <span>{t("viewerRunsNote")}</span>
+            </div>
+        );
+    }
+
     const saveLimit = async () => {
         const trimmed = value.trim();
         const next = trimmed === "" ? null : Number(trimmed);

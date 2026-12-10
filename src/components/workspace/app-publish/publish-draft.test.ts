@@ -88,6 +88,7 @@ describe("previewModel", () => {
 
 const app: AuthorApp = {
     id: 1,
+    runsAs: "author",
     workflowId: 7,
     token: "t",
     path: "/app/t",
