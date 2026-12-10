@@ -239,14 +239,21 @@ export function SettingsDialog() {
     const sections = useMemo(() => buildSettingsSections(decls), [decls]);
 
     // `?settings=1` opens the dialog (e.g. from an App page asking the user
-    // to connect compute); the parameter is dropped once handled.
+    // to connect compute). The parameter stays until the dialog closes, so
+    // a remount while the workspace loads still finds it.
     useEffect(() => {
+        if (new URLSearchParams(window.location.search).has("settings")) {
+            setOpen(true);
+        }
+    }, []);
+    const onOpenChange = (next: boolean) => {
+        setOpen(next);
+        if (next) return;
         const url = new URL(window.location.href);
         if (!url.searchParams.has("settings")) return;
         url.searchParams.delete("settings");
         window.history.replaceState(window.history.state, "", url);
-        setOpen(true);
-    }, []);
+    };
 
     useEffect(() => {
         if (open) void fetchEnv();
@@ -267,7 +274,7 @@ export function SettingsDialog() {
     );
 
     return (
-        <Dialog open={open} onOpenChange={setOpen}>
+        <Dialog open={open} onOpenChange={onOpenChange}>
             <Tooltip>
                 <TooltipTrigger asChild>
                     <DialogTrigger asChild>
