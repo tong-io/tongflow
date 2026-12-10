@@ -59,6 +59,33 @@ describe("resolveChatProvider", () => {
         ).toEqual({ ok: false, error: "missing_key", envKey: "XAI_API_KEY" });
     });
 
+    it("resolves Anthropic to the SDK base URL, flagging an override", () => {
+        expect(
+            resolveChatProvider(
+                "tongflow-api-anthropic",
+                lookup({ ANTHROPIC_API_KEY: "a" }),
+            ),
+        ).toEqual({
+            ok: true,
+            url: "https://api.anthropic.com",
+            apiKey: "a",
+            protocol: "anthropic",
+            customBaseUrl: false,
+        });
+        expect(
+            resolveChatProvider(
+                "tongflow-api-anthropic",
+                lookup({
+                    ANTHROPIC_API_KEY: "a",
+                    ANTHROPIC_BASE_URL: "https://proxy.example/",
+                }),
+            ),
+        ).toMatchObject({
+            url: "https://proxy.example",
+            customBaseUrl: true,
+        });
+    });
+
     it("refuses plugins without a chat adapter", () => {
         expect(
             resolveChatProvider("tongflow-modal-qwen38", lookup({})),
@@ -68,9 +95,9 @@ describe("resolveChatProvider", () => {
 });
 
 describe("CHAT_ADAPTERS", () => {
-    it("lists the seven official and three experimental channels", () => {
+    it("lists the eight official and three experimental channels", () => {
         const ids = Object.keys(CHAT_ADAPTERS);
-        expect(ids).toHaveLength(10);
+        expect(ids).toHaveLength(11);
         expect(
             ids.filter((id) => CHAT_ADAPTERS[id]?.experimental).sort(),
         ).toEqual([

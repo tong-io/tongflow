@@ -53,6 +53,7 @@
         "verify:plugins": "tsx scripts/verify-plugins-scan.ts"
     },
     "dependencies": {
+        "@anthropic-ai/sdk": "^1.19.0",
         "@google/genai": "1.47.0",
         "@hookform/resolvers": "5.2.1",
         "@radix-ui/react-alert-dialog": "1.1.15",
