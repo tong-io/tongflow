@@ -104,6 +104,28 @@ describe("createFlowStore (headless)", () => {
         expect(store.getState().edges).toHaveLength(0);
     });
 
+    it("historyBatch announces its new nodes once, at the end", () => {
+        const store = createFlowStore({ createId: seq() });
+        const created: string[][] = [];
+        store.getState().onNodeCreated((ids) => created.push(ids));
+        store.getState().historyBatch(() => {
+            const s = store.getState();
+            const a = s.addNode({ type: "textNode" });
+            const b = s.addNode({ type: "textNode" });
+            s.historyBatch(() =>
+                store.getState().addNode({ type: "imageNode" }),
+            );
+            // Created and removed in the same batch: not announced.
+            store.getState().removeNode(b);
+            expect(created).toEqual([]);
+            return a;
+        });
+        expect(created).toEqual([["id-1", "id-3"]]);
+        // Outside a batch, notices go out immediately again.
+        store.getState().addNode({ type: "textNode" });
+        expect(created.at(-1)).toEqual(["id-4"]);
+    });
+
     it("historyBatch releases the batch when fn throws", () => {
         const store = createFlowStore({ createId: seq() });
         expect(() =>

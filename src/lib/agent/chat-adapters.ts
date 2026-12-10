@@ -133,3 +133,52 @@ export function resolveChatProvider(
     ).replace(/\/+$/, "");
     return { ok: true, url: `${base}${adapter.chatPath}`, apiKey };
 }
+
+/** One pickable chat channel as the panel sees it — no secrets. */
+export interface AgentChannel {
+    pluginId: string;
+    hasKey: boolean;
+    /** Settings field to fill when `hasKey` is false. */
+    envKey: string;
+    experimental: boolean;
+}
+
+/**
+ * The installed gen-text plugins the agent can chat through, ordered for the
+ * default pick: preferred channels first (in `CHAT_PLUGIN_PREFERENCE` order),
+ * then the rest in registry order, experimental ones last.
+ */
+export function agentChannelsFor(
+    genTextPluginIds: readonly string[],
+    hasValue: (key: string) => boolean,
+): AgentChannel[] {
+    const rank = (id: string) => {
+        const preferred = CHAT_PLUGIN_PREFERENCE.indexOf(id);
+        if (preferred >= 0) return preferred;
+        return CHAT_ADAPTERS[id]?.experimental
+            ? CHAT_PLUGIN_PREFERENCE.length + 1
+            : CHAT_PLUGIN_PREFERENCE.length;
+    };
+    return [...new Set(genTextPluginIds)]
+        .filter(isChatCapablePlugin)
+        .map((id, order) => ({ id, order }))
+        .sort((a, b) => rank(a.id) - rank(b.id) || a.order - b.order)
+        .map(({ id }) => {
+            const adapter = CHAT_ADAPTERS[id] as ChatAdapter;
+            return {
+                pluginId: id,
+                hasKey: adapter.keyEnv.some(hasValue),
+                envKey: adapter.keyEnv[0] as string,
+                experimental: Boolean(adapter.experimental),
+            };
+        });
+}
+
+/** The channel to preselect: the remembered one if still usable, else the first with a key. */
+export function defaultAgentChannel(
+    channels: readonly AgentChannel[],
+    remembered?: string | null,
+): AgentChannel | undefined {
+    const usable = channels.filter((c) => c.hasKey);
+    return usable.find((c) => c.pluginId === remembered) ?? usable[0];
+}

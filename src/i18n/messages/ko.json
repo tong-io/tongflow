@@ -226,7 +226,9 @@
         "save": "저장",
         "later": "나중에",
         "saved": "저장했어요! 노드를 다시 실행하면 됩니다.",
-        "done": "완료"
+        "done": "완료",
+        "bodyAgent": "{key}가 아직 설정되지 않았습니다. 아래 버튼으로 키를 만든 뒤 붙여 넣고 저장하면 AI 어시스턴트와 대화할 수 있습니다.",
+        "savedAgent": "저장했습니다! AI 어시스턴트로 돌아가 계속하세요."
     },
     "portfolio": {
         "title": "내 포트폴리오",
@@ -251,5 +253,57 @@
         "retry": "다시 시도",
         "operationFailed": "작업에 실패했습니다. 다시 시도해 주세요",
         "fetchFailed": "포트폴리오를 불러오지 못했습니다. 다시 시도해 주세요"
+    },
+    "Agent": {
+        "title": "AI 어시스턴트",
+        "open": "AI 어시스턴트 열기",
+        "close": "닫기",
+        "newConversation": "새 대화",
+        "pickChannel": "연결 서비스",
+        "pickModel": "모델",
+        "experimental": "(실험)",
+        "connectMore": "다른 서비스 연결…",
+        "channelsFailed": "모델 서비스 목록을 불러오지 못했습니다. 페이지를 새로고침해 주세요.",
+        "noChannelTitle": "대화할 모델이 아직 없습니다",
+        "noChannelBody": "AI 어시스턴트는 OpenRouter, DeepSeek, 화산방주(Volcano Ark) 같은 텍스트 모델 플러그인으로 대화합니다. '플러그인'에서 하나를 설치한 뒤 돌아오세요.",
+        "connectTitle": "모델을 연결하면 바로 시작할 수 있어요",
+        "connectBody": "서비스를 고르고 API 키를 붙여 넣으세요. 키는 내 설정에만 저장됩니다.",
+        "connectLater": "나중에",
+        "emptyHint": "만들고 싶은 것을 말해 주세요. 캔버스에 워크플로를 만들어 드릴게요. 다 되면 '실행'을 누르면 됩니다.",
+        "example1": "고양이 그림을 만들고, 그걸 영상으로 만들어 줘",
+        "example2": "올린 사진 두 장을 한 장으로 합쳐 줘",
+        "example3": "캔버스에 있는 영상 속 말을 글로 받아 적어 줘",
+        "thinking": "생각하는 중…",
+        "removeAttachment": "삭제",
+        "placeholder": "무엇을 만들까요? Enter로 보내기, Shift+Enter로 줄바꿈",
+        "attach": "파일 추가",
+        "stop": "중지",
+        "send": "보내기",
+        "turnLimit": "단계가 너무 많아 여기서 멈췄어요. 캔버스를 확인하고 이어서 말해 주세요.",
+        "noModel": "이 서비스에는 대화에 쓸 모델이 없습니다. 다른 서비스를 골라 보세요.",
+        "missingKey": "이 서비스의 API 키({key})가 아직 없습니다. 입력한 뒤 '다시 시도'를 누르세요.",
+        "failed": "오류가 발생했습니다: {message}",
+        "retry": "다시 시도",
+        "tools": {
+            "patch": "캔버스 수정",
+            "read": "캔버스 확인",
+            "validate": "워크플로 점검",
+            "describe": "{type} 노드 확인",
+            "stepsFailed": "{total}단계 중 {failed}단계 실패",
+            "needsFix": "고칠 부분이 남아 있음"
+        },
+        "changes": {
+            "title": "이번 변경",
+            "undone": "이번 변경을 취소했습니다",
+            "added": "노드 {count}개 추가",
+            "edges": "연결 {count}개",
+            "changed": "노드 {count}개 수정",
+            "removed": "노드 {count}개 삭제",
+            "separator": ", ",
+            "locate": "위치 보기",
+            "undo": "이번 변경 취소",
+            "undoBlocked": "이후 노드나 연결이 바뀌어 한 번에 취소할 수 없습니다. 왼쪽 위 실행 취소 버튼으로 한 단계씩 되돌리세요.",
+            "runHint": "초록 테두리는 새로 추가된 노드, 노란 테두리는 수정된 노드입니다. 괜찮으면 '실행'을 누르세요."
+        }
     }
 }

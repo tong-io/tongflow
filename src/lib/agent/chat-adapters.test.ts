@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
+    agentChannelsFor,
     CHAT_ADAPTERS,
     CHAT_PLUGIN_PREFERENCE,
+    defaultAgentChannel,
     isChatCapablePlugin,
     resolveChatProvider,
 } from "./chat-adapters";
@@ -79,5 +81,86 @@ describe("CHAT_ADAPTERS", () => {
         for (const id of CHAT_PLUGIN_PREFERENCE) {
             expect(isChatCapablePlugin(id)).toBe(true);
         }
+    });
+});
+
+describe("agentChannelsFor", () => {
+    const has =
+        (...keys: string[]) =>
+        (k: string) =>
+            keys.includes(k);
+
+    it("keeps chat-capable plugins, preferred first, experimental last", () => {
+        const channels = agentChannelsFor(
+            [
+                "tongflow-router-toapis",
+                "tongflow-api-openai",
+                "tongflow-modal-qwen38",
+                "tongflow-api-bytedance",
+                "tongflow-router-openrouter",
+                "tongflow-api-openai",
+            ],
+            has("ARK_API_KEY"),
+        );
+        expect(channels.map((c) => c.pluginId)).toEqual([
+            "tongflow-router-openrouter",
+            "tongflow-api-bytedance",
+            "tongflow-api-openai",
+            "tongflow-router-toapis",
+        ]);
+        expect(channels[1]).toEqual({
+            pluginId: "tongflow-api-bytedance",
+            hasKey: true,
+            envKey: "ARK_API_KEY",
+            experimental: false,
+        });
+        expect(channels[0]?.hasKey).toBe(false);
+        expect(channels[3]?.experimental).toBe(true);
+    });
+
+    it("counts any of a plugin's alternative key names", () => {
+        const [gemini] = agentChannelsFor(
+            ["tongflow-api-gemini"],
+            has("GOOGLE_API_KEY"),
+        );
+        expect(gemini).toMatchObject({
+            hasKey: true,
+            envKey: "GEMINI_API_KEY",
+        });
+    });
+});
+
+describe("defaultAgentChannel", () => {
+    const channels = agentChannelsFor(
+        [
+            "tongflow-router-openrouter",
+            "tongflow-api-deepseek",
+            "tongflow-api-openai",
+        ],
+        (k) => k === "DEEPSEEK_API_KEY" || k === "OPENAI_API_KEY",
+    );
+
+    it("prefers the remembered channel while it still has a key", () => {
+        expect(
+            defaultAgentChannel(channels, "tongflow-api-openai")?.pluginId,
+        ).toBe("tongflow-api-openai");
+    });
+
+    it("falls back to the first channel with a key", () => {
+        expect(
+            defaultAgentChannel(channels, "tongflow-router-openrouter")
+                ?.pluginId,
+        ).toBe("tongflow-api-deepseek");
+        expect(defaultAgentChannel(channels, null)?.pluginId).toBe(
+            "tongflow-api-deepseek",
+        );
+    });
+
+    it("is undefined when no channel has a key", () => {
+        expect(
+            defaultAgentChannel(
+                agentChannelsFor(["tongflow-api-openai"], () => false),
+            ),
+        ).toBeUndefined();
     });
 });

@@ -226,7 +226,9 @@
         "save": "保存",
         "later": "あとで",
         "saved": "保存しました。ノードを再実行すれば使えます。",
-        "done": "完了"
+        "done": "完了",
+        "bodyAgent": "{key} がまだ設定されていません。下のボタンからキーを作成し、貼り付けて保存すると AI アシスタントと会話できます。",
+        "savedAgent": "保存しました。AI アシスタントに戻って続けてください。"
     },
     "portfolio": {
         "title": "マイポートフォリオ",
@@ -251,5 +253,57 @@
         "retry": "再試行",
         "operationFailed": "操作に失敗しました。もう一度お試しください",
         "fetchFailed": "ポートフォリオの取得に失敗しました。再試行してください"
+    },
+    "Agent": {
+        "title": "AI アシスタント",
+        "open": "AI アシスタントを開く",
+        "close": "閉じる",
+        "newConversation": "新しい会話",
+        "pickChannel": "接続先",
+        "pickModel": "モデル",
+        "experimental": "（試験中）",
+        "connectMore": "ほかの接続先を追加…",
+        "channelsFailed": "モデルの接続先を読み込めませんでした。ページを再読み込みしてください。",
+        "noChannelTitle": "会話できるモデルがまだありません",
+        "noChannelBody": "AI アシスタントは OpenRouter、DeepSeek、火山方舟（Volcano Ark）などのテキストモデルのプラグインを使って会話します。「プラグイン」から 1 つインストールしてください。",
+        "connectTitle": "モデルをつなぐと始められます",
+        "connectBody": "接続先を選んで API キーを貼り付けてください。キーはお客様の設定にだけ保存されます。",
+        "connectLater": "あとで",
+        "emptyHint": "作りたいものを教えてください。キャンバスにワークフローを組み立てます。できあがったら「実行」を押してください。",
+        "example1": "猫の画像を作って、それを動画にして",
+        "example2": "アップロードした 2 枚の写真を 1 枚に合成して",
+        "example3": "キャンバスにある動画の音声を文字起こしして",
+        "thinking": "考えています…",
+        "removeAttachment": "削除",
+        "placeholder": "何を作りますか？ Enter で送信、Shift+Enter で改行",
+        "attach": "ファイルを追加",
+        "stop": "停止",
+        "send": "送信",
+        "turnLimit": "手順が多くなったので、いったんここで止めました。キャンバスを確認して、続きを指示してください。",
+        "noModel": "この接続先には会話に使えるモデルがありません。別の接続先を選んでください。",
+        "missingKey": "この接続先の API キー（{key}）がまだ設定されていません。設定してから「再試行」を押してください。",
+        "failed": "エラーが発生しました：{message}",
+        "retry": "再試行",
+        "tools": {
+            "patch": "キャンバスを編集",
+            "read": "キャンバスを確認",
+            "validate": "ワークフローをチェック",
+            "describe": "ノード {type} を確認",
+            "stepsFailed": "{total} 手順中 {failed} 件が失敗",
+            "needsFix": "まだ直す点があります"
+        },
+        "changes": {
+            "title": "今回の変更",
+            "undone": "今回の変更を取り消しました",
+            "added": "ノードを {count} 個追加",
+            "edges": "接続 {count} 本",
+            "changed": "ノードを {count} 個変更",
+            "removed": "ノードを {count} 個削除",
+            "separator": "、",
+            "locate": "表示",
+            "undo": "今回分を取り消す",
+            "undoBlocked": "その後ノードや接続が変わったため、まとめて取り消せません。左上の「元に戻す」で 1 つずつ戻してください。",
+            "runHint": "緑の枠が追加したノード、黄色の枠が変更したノードです。問題なければ「実行」を押してください。"
+        }
     }
 }

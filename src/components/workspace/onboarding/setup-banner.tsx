@@ -17,8 +17,10 @@ export function SetupBanner() {
     const [connectOpen, setConnectOpen] = useState(false);
 
     return (
-        <div className="absolute left-1/2 top-5 z-10 -translate-x-1/2">
-            <div className="flex max-w-[90vw] items-center gap-3 rounded-full border border-amber-300 bg-amber-50 py-1.5 pl-4 pr-1.5 shadow-sm dark:border-amber-500/40 dark:bg-amber-950/80">
+        // Below the top button row: it shares the canvas width with them,
+        // which shrinks when the agent panel is open.
+        <div className="absolute left-1/2 top-[76px] z-10 max-w-[calc(100%-2.5rem)] -translate-x-1/2">
+            <div className="flex max-w-full items-center gap-3 rounded-full border border-amber-300 bg-amber-50 py-1.5 pl-4 pr-1.5 shadow-sm dark:border-amber-500/40 dark:bg-amber-950/80">
                 <Zap className="h-4 w-4 shrink-0 text-amber-500" />
                 <span className="truncate text-xs text-amber-900 dark:text-amber-200">
                     {t("bannerText")}
