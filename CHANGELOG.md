@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Paid-run confirmation.** Before a manual run (canvas ▷ or App view), the run
+  dialog lists the plugins that will bill the user's own accounts (API keys or Modal
+  GPU time), shows whether each required key is set, and offers "Switch plugin…" to
+  jump to the node. Free runs look as before.
+
 ## [1.1.1] - 2026-11-22
 
 ### Removed

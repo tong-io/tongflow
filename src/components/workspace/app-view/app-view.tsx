@@ -33,9 +33,6 @@ const selector = (state: FlowState) => ({
     workflowId: state.workflowId,
     workflowName: state.workflowName,
     workflowDescription: state.workflowDescription,
-    setWorkflowName: state.setWorkflowName,
-    setWorkflowId: state.setWorkflowId,
-    setWorkflowDescription: state.setWorkflowDescription,
 });
 
 /**
@@ -45,16 +42,8 @@ const selector = (state: FlowState) => ({
  * recovery keep working unchanged.
  */
 export function AppView() {
-    const {
-        nodes,
-        edges,
-        workflowId,
-        workflowName,
-        workflowDescription,
-        setWorkflowName,
-        setWorkflowId,
-        setWorkflowDescription,
-    } = useFlow(useShallow(selector));
+    const { nodes, edges, workflowId, workflowName, workflowDescription } =
+        useFlow(useShallow(selector));
 
     const t = useTranslations("Workspace.appView");
     const tIsland = useTranslations("Workspace.smartIsland");
@@ -78,6 +67,8 @@ export function AppView() {
         isSaving,
         handleExecuteClick,
         handleSaveAndExecute,
+        paidPlugins,
+        handleSwitchPlugin,
         handleStop,
     } = useWorkflowExecution({
         nodes,
@@ -85,9 +76,6 @@ export function AppView() {
         workflowId,
         workflowName,
         workflowDescription,
-        setWorkflowId,
-        setWorkflowName,
-        setWorkflowDescription,
         defaultWorkflowName: tIndex("title"),
         t: tIsland,
     });
@@ -187,6 +175,8 @@ export function AppView() {
                 onDescriptionChange={setTempDescription}
                 onConfirm={handleSaveAndExecute}
                 isSaving={isSaving}
+                paidPlugins={paidPlugins}
+                onSwitchPlugin={handleSwitchPlugin}
             />
             <div className="max-w-2xl mx-auto px-4 pt-20 pb-24 space-y-5">
                 <div className="space-y-1">
