@@ -92,12 +92,21 @@ describe("gateSelfHostRequest with a token", () => {
         }
     });
 
-    it("keeps the author's routes and the App page behind the token", () => {
+    it("opens the App page and brand files, and nothing else of the app", () => {
+        for (const p of [
+            "/app/some-link",
+            "/brand/tongflow-wordmark.svg",
+            "/apple-touch-icon.png",
+        ]) {
+            expect(
+                gateSelfHostRequest(req(`http://h:3000${p}`), TOKEN),
+            ).toBeNull();
+        }
         for (const p of [
             "/api/apps",
             "/api/workflow/1/app",
-            "/app/some-link",
-            "/apple-touch-icon.png",
+            "/apps",
+            "/workspace",
         ]) {
             expect(
                 gateSelfHostRequest(req(`http://h:3000${p}`), TOKEN),

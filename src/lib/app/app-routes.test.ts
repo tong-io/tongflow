@@ -50,6 +50,7 @@ const snapshotRoute = await import("@/app/api/app/[token]/snapshot/route");
 const runRoute = await import("@/app/api/app/[token]/run/route");
 const uploadRoute = await import("@/app/api/app/[token]/upload/route");
 const stopRoute = await import("@/app/api/app/[token]/stop/route");
+const waitRoute = await import("@/app/api/app/[token]/wait/route");
 const filesRoute = await import("@/app/api/app/[token]/files/[...key]/route");
 const pendingRoute = await import("@/app/api/task/pending/route");
 const listRoute = await import("@/app/api/task/list/route");
@@ -370,6 +371,28 @@ describe("App endpoints", () => {
         expect(
             (await readFile(app.token, `apps/${app.id}/../../secret`)).status,
         ).toBe(404);
+    });
+
+    it("replays a finished run's result to a reloaded page", async () => {
+        const { body } = await run(app.token);
+        const db = await getDb();
+        await db
+            .update(tasks)
+            .set({
+                status: "completed",
+                result: JSON.stringify({ out: ["tasks/x/a.png"] }),
+            })
+            .where(eq(tasks.id, body.taskId as string));
+        const res = await waitRoute.GET(
+            request(`/api/app/${app.token}/wait?taskId=${body.taskId}`),
+            tokenParams(app.token),
+        );
+        expect(res.status).toBe(200);
+        const frame = JSON.parse((await res.text()).replace(/^data: /, ""));
+        expect(frame).toMatchObject({
+            status: "COMPLETED",
+            data: { out: ["tasks/x/a.png"] },
+        });
     });
 
     it("only stops runs started through the link", async () => {

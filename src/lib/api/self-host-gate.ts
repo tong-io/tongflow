@@ -21,11 +21,15 @@ import { type NextRequest, NextResponse } from "next/server";
 export const AUTH_COOKIE = "tongflow_token";
 
 // Routes that authenticate their own callers with per-run tokens, and the
-// App share-link API (`/api/app/<link token>/…`), which checks its link.
+// App share link (`/app/<link token>` and `/api/app/<link token>/…`), which
+// checks its link. Plus the brand files the App page shows.
 const SELF_AUTHENTICATED_PATHS = [
     "/api/engine-assets",
     "/api/task/webhook",
     "/api/app/",
+    "/app/",
+    "/brand/",
+    "/apple-touch-icon.png",
 ];
 
 const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);

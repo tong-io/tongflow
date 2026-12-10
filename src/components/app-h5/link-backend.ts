@@ -1,0 +1,176 @@
+/**
+ * The App page's backend for a share link: every call goes to
+ * `/api/app/<token>/…`, which checks the link itself.
+ */
+
+import type { AppRunRequest } from "@/lib/app/app-snapshot";
+import {
+    type AppH5Backend,
+    AppH5Error,
+    type AppRunFrame,
+} from "./app-h5-model";
+
+async function refusal(res: Response): Promise<AppH5Error> {
+    try {
+        const body = (await res.json()) as { code?: unknown; error?: unknown };
+        if (typeof body.code === "string") {
+            return new AppH5Error(
+                body.code,
+                typeof body.error === "string" ? body.error : undefined,
+            );
+        }
+    } catch {
+        /* not JSON */
+    }
+    return new AppH5Error(
+        res.status >= 500 ? "SERVER_ERROR" : "REQUEST_FAILED",
+    );
+}
+
+/** Read `data: …` frames off an SSE response body. */
+async function readFrames(
+    body: ReadableStream<Uint8Array>,
+    onFrame: (frame: AppRunFrame) => void,
+): Promise<void> {
+    const reader = body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = "";
+    for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        let cut = buffer.indexOf("\n\n");
+        while (cut !== -1) {
+            const block = buffer.slice(0, cut);
+            buffer = buffer.slice(cut + 2);
+            const data = block
+                .split("\n")
+                .filter((l) => l.startsWith("data: "))
+                .map((l) => l.slice(6))
+                .join("\n");
+            if (data) {
+                try {
+                    onFrame(JSON.parse(data) as AppRunFrame);
+                } catch {
+                    /* skip malformed frame */
+                }
+            }
+            cut = buffer.indexOf("\n\n");
+        }
+    }
+}
+
+export function createLinkBackend(token: string): AppH5Backend {
+    const base = `/api/app/${encodeURIComponent(token)}`;
+
+    return {
+        fileUrl(fileKey) {
+            return `${base}/files/${fileKey
+                .split("/")
+                .map(encodeURIComponent)
+                .join("/")}`;
+        },
+
+        upload(file, onProgress) {
+            return new Promise((resolve, reject) => {
+                const xhr = new XMLHttpRequest();
+                xhr.open("POST", `${base}/upload`);
+                xhr.upload.onprogress = (e) => {
+                    if (e.lengthComputable) {
+                        onProgress?.(Math.round((e.loaded / e.total) * 100));
+                    }
+                };
+                xhr.onload = () => {
+                    let body: Record<string, unknown> = {};
+                    try {
+                        body = JSON.parse(xhr.responseText);
+                    } catch {
+                        /* handled below */
+                    }
+                    if (
+                        xhr.status === 200 &&
+                        typeof body.fileKey === "string"
+                    ) {
+                        resolve({ fileKey: body.fileKey });
+                    } else {
+                        reject(
+                            new AppH5Error(
+                                typeof body.code === "string"
+                                    ? body.code
+                                    : "UPLOAD_FAILED",
+                            ),
+                        );
+                    }
+                };
+                xhr.onerror = () => reject(new AppH5Error("NETWORK"));
+                const form = new FormData();
+                form.append("file", file);
+                xhr.send(form);
+            });
+        },
+
+        async run(request: AppRunRequest) {
+            let res: Response;
+            try {
+                res = await fetch(`${base}/run`, {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify(request),
+                });
+            } catch {
+                throw new AppH5Error("NETWORK");
+            }
+            if (!res.ok) throw await refusal(res);
+            return (await res.json()) as { taskId: string };
+        },
+
+        watch(taskId, onFrame, onEnd) {
+            const controller = new AbortController();
+            let ended = false;
+            const end = (e: Parameters<typeof onEnd>[0]) => {
+                if (ended) return;
+                ended = true;
+                onEnd(e);
+            };
+            // The server only dispatches a run that has not started, so the
+            // same call both starts and resumes.
+            fetch(`${base}/wait?taskId=${encodeURIComponent(taskId)}`, {
+                signal: controller.signal,
+                headers: { Accept: "text/event-stream" },
+            })
+                .then(async (res) => {
+                    if (res.status === 404) {
+                        const err = await refusal(res);
+                        end(
+                            err.code === "APP_TASK_NOT_FOUND" ||
+                                err.code === "REQUEST_FAILED"
+                                ? "notFound"
+                                : err,
+                        );
+                        return;
+                    }
+                    if (!res.ok || !res.body) {
+                        end(await refusal(res));
+                        return;
+                    }
+                    await readFrames(res.body, onFrame);
+                    end(null);
+                })
+                .catch(() => {
+                    if (!controller.signal.aborted) end("network");
+                });
+            return () => {
+                ended = true;
+                controller.abort();
+            };
+        },
+
+        async stop(taskId) {
+            await fetch(`${base}/stop`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ taskId }),
+            }).catch(() => {});
+        },
+    };
+}
