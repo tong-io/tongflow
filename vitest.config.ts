@@ -10,6 +10,8 @@ export default defineConfig({
     resolve: {
         alias: {
             "@": path.resolve(__dirname, "./src"),
+            // Tests run against the default (self-host) backends.
+            "@ext": path.resolve(__dirname, "./src/ext-default"),
             "tongflow/canvas/messages": path.resolve(
                 __dirname,
                 "./packages/tongflow/src/canvas/i18n/messages.ts",

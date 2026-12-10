@@ -120,6 +120,11 @@ export async function dispatchTask(taskId: string): Promise<void> {
     }
 
     if (task.feature === "workflow") {
+        // App runs carry their own executable (the snapshot with this run's
+        // inputs baked in).
+        if (task.executable) {
+            return executeWorkflowViaEngine(taskId, task.executable, {});
+        }
         if (!task.workflowId) {
             notifyTask(
                 taskId,

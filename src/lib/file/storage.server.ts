@@ -22,12 +22,14 @@ export interface StorageDriver {
      * `storeKeyName` from `tongflow/engine`), the key must end in that name
      * as its last path segment (`<id>/<name>`), so the producer's filename
      * reaches downstream nodes (docs/edge-runtime.md, "Asset store keys").
+     * With `options.dir` (a relative path like `apps/<id>`, no `taskId`),
+     * the key starts with that directory.
      */
     saveFile(
         data: Buffer | Uint8Array,
         ext: string,
         taskId?: string,
-        options?: { name?: string },
+        options?: { name?: string; dir?: string },
     ): Promise<string>;
     /** Read bytes by fileKey. Throws on missing files and invalid keys. */
     readFile(fileKey: string): Promise<Buffer>;

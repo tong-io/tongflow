@@ -1,4 +1,4 @@
-import { desc } from "drizzle-orm";
+import { desc, isNull } from "drizzle-orm";
 import { type NextRequest, NextResponse } from "next/server";
 import { logger } from "tongflow";
 import { getDb } from "@/db";
@@ -24,6 +24,8 @@ export async function GET(request: NextRequest) {
         const result = await db
             .select()
             .from(tasks)
+            // App runs belong to the link holder, not the author.
+            .where(isNull(tasks.appId))
             .orderBy(desc(tasks.createdAt))
             .limit(pageSize)
             .offset(offset);

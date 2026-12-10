@@ -81,10 +81,27 @@ describe("gateSelfHostRequest with a token", () => {
     });
 
     it("leaves self-authenticated routes to their own token checks", () => {
-        for (const p of ["/api/engine-assets", "/api/task/webhook"]) {
+        for (const p of [
+            "/api/engine-assets",
+            "/api/task/webhook",
+            "/api/app/some-link/run",
+        ]) {
             const r = req(`http://h:3000${p}`);
             expect(gateSelfHostRequest(r, TOKEN)).toBeNull();
             expect(gateSelfHostRequest(r, undefined)).toBeNull();
+        }
+    });
+
+    it("keeps the author's routes and the App page behind the token", () => {
+        for (const p of [
+            "/api/apps",
+            "/api/workflow/1/app",
+            "/app/some-link",
+            "/apple-touch-icon.png",
+        ]) {
+            expect(
+                gateSelfHostRequest(req(`http://h:3000${p}`), TOKEN),
+            ).not.toBeNull();
         }
     });
 });
