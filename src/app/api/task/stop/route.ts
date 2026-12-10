@@ -1,8 +1,6 @@
-import { eq } from "drizzle-orm";
 import { type NextRequest, NextResponse } from "next/server";
-import { logger, TaskStatus } from "tongflow";
-import { getDb, tasks } from "@/db";
-import { abortTask, notifyTask } from "@/lib/task/emitter";
+import { logger } from "tongflow";
+import { stopTask } from "@/lib/task/stop-task.server";
 
 /**
  * POST /api/task/stop
@@ -22,18 +20,7 @@ export async function POST(request: NextRequest) {
 
         logger.debug(`[Stop] Received stop request: ${taskId}`);
 
-        // 1. Abort the task (via AbortController)
-        const aborted = abortTask(taskId);
-
-        // 2. Notify the frontend that the task has been cancelled
-        notifyTask(taskId, TaskStatus.CANCELLED, { message: "Task cancelled" });
-
-        // 3. Update database status
-        const db = await getDb();
-        await db
-            .update(tasks)
-            .set({ status: "cancelled" })
-            .where(eq(tasks.id, taskId));
+        const aborted = await stopTask(taskId);
 
         return NextResponse.json({
             status: "cancelled",

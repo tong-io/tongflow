@@ -3,7 +3,7 @@ import { and, eq } from "drizzle-orm";
 import { type NextRequest, NextResponse } from "next/server";
 import { logger } from "tongflow";
 import { getDb } from "@/db";
-import { workflows } from "@/db/schema";
+import { apps, workflows } from "@/db/schema";
 
 type Params = Promise<{ id: string }>;
 
@@ -151,6 +151,10 @@ export async function DELETE(
                 { status: 404 },
             );
         }
+
+        // Its App goes with it: the share link stops working at once. Runs
+        // already started finish on their own.
+        await db.delete(apps).where(eq(apps.workflowId, workflowId));
 
         return NextResponse.json({ success: true });
     } catch (error) {

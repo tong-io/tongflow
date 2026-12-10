@@ -18,7 +18,15 @@ async function uploadsRoot(): Promise<string> {
 export const storageDriver: StorageDriver = {
     async saveFile(data, ext, taskId, options) {
         const root = await uploadsRoot();
-        const base = taskId ? path.join(root, "tasks", taskId) : root;
+        const dirParts = options?.dir?.split(/[/\\]/);
+        if (dirParts?.some((s) => s === "" || s === "." || s === "..")) {
+            throw new Error("Invalid storage dir");
+        }
+        const base = taskId
+            ? path.join(root, "tasks", taskId)
+            : dirParts
+              ? path.join(root, ...dirParts)
+              : root;
         // A named output keeps its name: `<id>/<name>` (the caller passes a
         // `storeKeyName`, already free of separators); else `<id>.<ext>`.
         const name = options?.name;

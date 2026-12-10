@@ -3,7 +3,7 @@
  * Create a workflow execution task
  */
 
-import { eq, inArray, sql } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { nanoid } from "nanoid";
 import { type NextRequest, NextResponse } from "next/server";
 import type { ExecutableWorkflow } from "tongflow";
@@ -12,23 +12,7 @@ import { getDb } from "@/db";
 import { tasks, workflows } from "@/db/schema";
 import { getFeatureByName } from "@/lib/plugins/feature-registry.server";
 import { getPluginConfig } from "@/lib/plugins/plugins-registry.server";
-
-const DEFAULT_CONCURRENT_TASKS = 3;
-
-async function checkConcurrentTaskLimit() {
-    const db = await getDb();
-    const runningTasks = await db
-        .select({ count: sql<number>`count(*)` })
-        .from(tasks)
-        .where(inArray(tasks.status, ["pending", "processing"]))
-        .execute();
-    const current = Number(runningTasks[0]?.count || 0);
-    return {
-        allowed: current < DEFAULT_CONCURRENT_TASKS,
-        current,
-        max: DEFAULT_CONCURRENT_TASKS,
-    };
-}
+import { checkConcurrentTaskLimit } from "@/lib/task/concurrency.server";
 
 interface ExecutionRequest {
     workflowId: number;

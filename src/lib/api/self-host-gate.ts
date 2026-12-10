@@ -20,8 +20,13 @@ import { type NextRequest, NextResponse } from "next/server";
 
 export const AUTH_COOKIE = "tongflow_token";
 
-// Routes that authenticate their own callers with per-run tokens.
-const SELF_AUTHENTICATED_PATHS = ["/api/engine-assets", "/api/task/webhook"];
+// Routes that authenticate their own callers with per-run tokens, and the
+// App share-link API (`/api/app/<link token>/…`), which checks its link.
+const SELF_AUTHENTICATED_PATHS = [
+    "/api/engine-assets",
+    "/api/task/webhook",
+    "/api/app/",
+];
 
 const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
 

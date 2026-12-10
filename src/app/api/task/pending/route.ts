@@ -3,7 +3,7 @@
  * Latest pending workflow task (local single-user)
  */
 
-import { and, desc, eq, inArray } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { logger } from "tongflow";
 import { getDb } from "@/db";
@@ -19,6 +19,8 @@ export async function GET() {
                 and(
                     eq(tasks.feature, "workflow"),
                     inArray(tasks.status, ["pending", "processing"]),
+                    // App runs belong to the link holder, not the author.
+                    isNull(tasks.appId),
                 ),
             )
             .orderBy(desc(tasks.createdAt))
