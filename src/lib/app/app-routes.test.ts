@@ -55,6 +55,8 @@ const filesRoute = await import("@/app/api/app/[token]/files/[...key]/route");
 const pendingRoute = await import("@/app/api/task/pending/route");
 const listRoute = await import("@/app/api/task/list/route");
 const workspaceRoute = await import("@/app/api/workspace/[id]/route");
+const previewRoute = await import("@/app/api/workflow/[id]/app/preview/route");
+const workflowListRoute = await import("@/app/api/workspace/list/route");
 const { dispatchTask } = await import("@/lib/task/runner");
 
 const flow = JSON.stringify(
@@ -426,5 +428,157 @@ describe("App endpoints", () => {
         );
         expect(res.status).toBe(200);
         expect((await run(app.token)).status).toBe(404);
+    });
+});
+
+describe("App preview and the workflow list", () => {
+    let workflowId: number;
+
+    beforeEach(async () => {
+        decls.length = 0;
+        await (await getDb()).delete(tasks);
+        workflowId = await newWorkflow();
+    });
+
+    async function preview(body: unknown) {
+        const res = await previewRoute.POST(
+            request(`/api/workflow/${workflowId}/app/preview`, json(body)),
+            wfParams(workflowId),
+        );
+        return {
+            status: res.status,
+            body: (await res.json()) as {
+                taskId?: string;
+                code?: string;
+                error?: string;
+            },
+        };
+    }
+
+    it("runs the saved workflow as the App would, as the author's own run", async () => {
+        const res = await preview({
+            exposedParams: [{ nodeId: VIDEO_GEN, field: "duration" }],
+            inputs: { [CAT_ADD]: { texts: ["a dog"] } },
+            params: { [`${VIDEO_GEN}.duration`]: 8 },
+        });
+        expect(res.status).toBe(200);
+        const db = await getDb();
+        const task = await db.query.tasks.findFirst({
+            where: eq(tasks.id, res.body.taskId as string),
+        });
+        expect(task).toMatchObject({ workflowId, appId: null });
+        const wf = JSON.parse(task?.executable as string) as {
+            dataNodes: { id: string; staticData?: { texts?: string[] } }[];
+            executableNodes: {
+                id: string;
+                bindings: Record<string, unknown>;
+            }[];
+        };
+        expect(
+            wf.dataNodes.find((d) => d.id === CAT_TEXT)?.staticData?.texts,
+        ).toEqual(["a dog"]);
+        expect(
+            wf.executableNodes.find((n) => n.id === VIDEO_GEN)?.bindings
+                .duration,
+        ).toEqual({ kind: "config", value: 8 });
+        // Nothing is published by a preview.
+        expect(
+            await db.query.apps.findFirst({
+                where: eq(apps.workflowId, workflowId),
+            }),
+        ).toBeUndefined();
+    });
+
+    it("never resumes a preview onto the canvas", async () => {
+        const { body } = await preview({});
+        const pending = (await (await pendingRoute.GET()).json()) as {
+            task: { id: string } | null;
+        };
+        expect(pending.task?.id).not.toBe(body.taskId);
+    });
+
+    it("refuses values the App form would not send", async () => {
+        const ok = await preview({
+            inputs: { [CAT_ADD]: { texts: ["x"] } },
+        });
+        expect(ok.status).toBe(200);
+        const mine = await preview({
+            inputs: { [CAT_ADD]: { fileKeys: ["uploads/a.png"] } },
+        });
+        // A text field takes no files, whoever owns them.
+        expect(mine.body.code).toBe("APP_INVALID_INPUT");
+        const params = await preview({
+            params: { [`${VIDEO_GEN}.duration`]: 3 },
+        });
+        // Only ticked parameters may be set.
+        expect(params.body.code).toBe("APP_INVALID_INPUT");
+    });
+
+    it("tells the author which key is missing", async () => {
+        decls.push({
+            pluginId: "tongflow-modal-ltx",
+            env: [{ key: "LTX_KEY", required: true }],
+        });
+        const res = await preview({});
+        expect(res.status).toBe(409);
+        expect(res.body).toMatchObject({
+            code: "APP_NOT_READY",
+            error: "LTX_KEY is not set",
+        });
+    });
+
+    it("follows only this workflow's previews and replays finished ones", async () => {
+        const { body } = await preview({});
+        const db = await getDb();
+        await db
+            .update(tasks)
+            .set({
+                status: "completed",
+                result: JSON.stringify({ out: ["tasks/x/a.png"] }),
+            })
+            .where(eq(tasks.id, body.taskId as string));
+        const wait = (id: number) =>
+            previewRoute.GET(
+                request(
+                    `/api/workflow/${id}/app/preview?taskId=${body.taskId}`,
+                ),
+                wfParams(id),
+            );
+        const res = await wait(workflowId);
+        expect(
+            JSON.parse((await res.text()).replace(/^data: /, "")),
+        ).toMatchObject({
+            status: "COMPLETED",
+            data: { out: ["tasks/x/a.png"] },
+        });
+        const other = await newWorkflow();
+        expect((await wait(other)).status).toBe(404);
+    });
+
+    it("marks published workflows in the list and can list only them", async () => {
+        const plain = await newWorkflow();
+        await publish(workflowId);
+        await patch(workflowId, { status: "offline" });
+        const list = async (query = "") =>
+            (await (
+                await workflowListRoute.GET(
+                    new Request(
+                        `http://localhost/api/workspace/list?limit=500${query}`,
+                    ),
+                )
+            ).json()) as {
+                workflows: { id: number; app: { status: string } | null }[];
+                pagination: { total: number };
+            };
+        const all = await list();
+        expect(all.workflows.find((w) => w.id === workflowId)?.app).toEqual({
+            status: "offline",
+        });
+        expect(all.workflows.find((w) => w.id === plain)?.app).toBeNull();
+        const onlyApps = await list("&apps=1");
+        const ids = onlyApps.workflows.map((w) => w.id);
+        expect(ids).toContain(workflowId);
+        expect(ids).not.toContain(plain);
+        expect(onlyApps.pagination.total).toBe(onlyApps.workflows.length);
     });
 });

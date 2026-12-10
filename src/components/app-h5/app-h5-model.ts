@@ -29,6 +29,12 @@ export class AppH5Error extends Error {
     }
 }
 
+/**
+ * The code a backend's `run` throws when it asked the user first (e.g. to
+ * confirm a paid run) and they declined: the page returns to the form.
+ */
+export const CANCELLED = "CANCELLED";
+
 /** One SSE frame of a run (`/api/task/wait` shape). */
 export interface AppRunFrame {
     status: string;

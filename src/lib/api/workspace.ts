@@ -16,6 +16,8 @@ export interface Workflow {
     createdAt: Date;
     updatedAt: Date;
     deleted: boolean;
+    /** Its App, when the workflow is published as one. */
+    app?: { status: "live" | "offline" } | null;
 }
 
 export interface SaveWorkflowRequest {
@@ -56,9 +58,11 @@ export async function saveWorkflow(
 export async function listWorkflows(
     page = 1,
     limit = 10,
+    options?: { onlyApps?: boolean },
 ): Promise<ListWorkflowsResponse> {
+    const apps = options?.onlyApps ? "&apps=1" : "";
     return await apiGet<ListWorkflowsResponse>(
-        `/api/workspace/list?page=${page}&limit=${limit}`,
+        `/api/workspace/list?page=${page}&limit=${limit}${apps}`,
     );
 }
 

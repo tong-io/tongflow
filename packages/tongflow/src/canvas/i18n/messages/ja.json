@@ -29,7 +29,7 @@
         "modeSwitch": {
             "createMode": "作成モード",
             "executeMode": "実行モード",
-            "appMode": "アプリモード",
+            "appMode": "アプリとして公開",
             "upgradeRequired": "実行モードを解除するにはアップグレードが必要です"
         },
         "appView": {

@@ -1,6 +1,8 @@
 /**
- * The App page's backend for a share link: every call goes to
- * `/api/app/<token>/…`, which checks the link itself.
+ * App page backends over HTTP: the share link's (`/api/app/<token>/…`, which
+ * checks the link itself) and the editor preview's (the author's own API).
+ * Both speak the same protocol: multipart upload answering `{ fileKey }`,
+ * a run answering `{ taskId }` or `{ code }`, and an SSE wait stream.
  */
 
 import type { AppRunRequest } from "@/lib/app/app-snapshot";
@@ -12,12 +14,20 @@ import {
 
 async function refusal(res: Response): Promise<AppH5Error> {
     try {
-        const body = (await res.json()) as { code?: unknown; error?: unknown };
+        const body = (await res.json()) as {
+            code?: unknown;
+            error?: unknown;
+            reason?: { code?: unknown };
+        };
         if (typeof body.code === "string") {
-            return new AppH5Error(
-                body.code,
-                typeof body.error === "string" ? body.error : undefined,
-            );
+            // A machine-readable reason, when given, says more than the text.
+            const detail =
+                typeof body.reason?.code === "string"
+                    ? body.reason.code
+                    : typeof body.error === "string"
+                      ? body.error
+                      : undefined;
+            return new AppH5Error(body.code, detail);
         }
     } catch {
         /* not JSON */
@@ -60,21 +70,32 @@ async function readFrames(
     }
 }
 
-export function createLinkBackend(token: string): AppH5Backend {
-    const base = `/api/app/${encodeURIComponent(token)}`;
+export interface HttpBackendRoutes {
+    fileUrl(fileKey: string): string;
+    uploadUrl: string;
+    /** Read at each run: the preview only knows its workflow once saved. */
+    runUrl(): string;
+    waitUrl(taskId: string): string;
+    stopUrl: string;
+    /**
+     * Runs first, before every run: may ask the user (throw an `AppH5Error`
+     * with code `CANCELLED` when they decline) and returns extra body fields.
+     */
+    beforeRun?: () => Promise<Record<string, unknown> | undefined>;
+}
 
+function encodeKey(fileKey: string): string {
+    return fileKey.split("/").map(encodeURIComponent).join("/");
+}
+
+export function createHttpBackend(routes: HttpBackendRoutes): AppH5Backend {
     return {
-        fileUrl(fileKey) {
-            return `${base}/files/${fileKey
-                .split("/")
-                .map(encodeURIComponent)
-                .join("/")}`;
-        },
+        fileUrl: routes.fileUrl,
 
         upload(file, onProgress) {
             return new Promise((resolve, reject) => {
                 const xhr = new XMLHttpRequest();
-                xhr.open("POST", `${base}/upload`);
+                xhr.open("POST", routes.uploadUrl);
                 xhr.upload.onprogress = (e) => {
                     if (e.lengthComputable) {
                         onProgress?.(Math.round((e.loaded / e.total) * 100));
@@ -110,12 +131,13 @@ export function createLinkBackend(token: string): AppH5Backend {
         },
 
         async run(request: AppRunRequest) {
+            const extra = await routes.beforeRun?.();
             let res: Response;
             try {
-                res = await fetch(`${base}/run`, {
+                res = await fetch(routes.runUrl(), {
                     method: "POST",
                     headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify(request),
+                    body: JSON.stringify({ ...extra, ...request }),
                 });
             } catch {
                 throw new AppH5Error("NETWORK");
@@ -134,7 +156,7 @@ export function createLinkBackend(token: string): AppH5Backend {
             };
             // The server only dispatches a run that has not started, so the
             // same call both starts and resumes.
-            fetch(`${base}/wait?taskId=${encodeURIComponent(taskId)}`, {
+            fetch(routes.waitUrl(taskId), {
                 signal: controller.signal,
                 headers: { Accept: "text/event-stream" },
             })
@@ -166,11 +188,24 @@ export function createLinkBackend(token: string): AppH5Backend {
         },
 
         async stop(taskId) {
-            await fetch(`${base}/stop`, {
+            await fetch(routes.stopUrl, {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({ taskId }),
             }).catch(() => {});
         },
     };
+}
+
+/** A share link: every call goes through `/api/app/<token>/…`. */
+export function createLinkBackend(token: string): AppH5Backend {
+    const base = `/api/app/${encodeURIComponent(token)}`;
+    return createHttpBackend({
+        fileUrl: (fileKey) => `${base}/files/${encodeKey(fileKey)}`,
+        uploadUrl: `${base}/upload`,
+        runUrl: () => `${base}/run`,
+        waitUrl: (taskId) =>
+            `${base}/wait?taskId=${encodeURIComponent(taskId)}`,
+        stopUrl: `${base}/stop`,
+    });
 }

@@ -19,8 +19,11 @@ export async function GET() {
                 and(
                     eq(tasks.feature, "workflow"),
                     inArray(tasks.status, ["pending", "processing"]),
-                    // App runs belong to the link holder, not the author.
+                    // App runs belong to the link holder, not the author;
+                    // App previews never write back onto the canvas. Both
+                    // carry their own executable.
                     isNull(tasks.appId),
+                    isNull(tasks.executable),
                 ),
             )
             .orderBy(desc(tasks.createdAt))

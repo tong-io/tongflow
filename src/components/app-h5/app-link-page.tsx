@@ -4,7 +4,7 @@ import { useMemo } from "react";
 import { AppH5 } from "./app-h5";
 import type { AppH5NoticeKind } from "./app-h5-chrome";
 import type { AppH5View } from "./app-h5-model";
-import { createLinkBackend } from "./link-backend";
+import { createLinkBackend } from "./http-backend";
 
 /** The share-link page's client side: the App over its link's API. */
 export function AppLinkPage({

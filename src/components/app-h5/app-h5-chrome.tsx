@@ -4,8 +4,27 @@ import { Hourglass, Link2Off, PauseCircle } from "lucide-react";
 import { useTranslations } from "next-intl";
 import type { ReactNode } from "react";
 
-/** The App's page frame: a phone-width column on a soft background. */
-export function AppH5Frame({ children }: { children: ReactNode }) {
+/**
+ * The App's page frame: a phone-width column on a soft background. Embedded
+ * (the editor's phone preview), it fills its container and scrolls inside
+ * it, so the pinned button sits at the bottom of the phone, not the window.
+ */
+export function AppH5Frame({
+    children,
+    embedded = false,
+}: {
+    children: ReactNode;
+    embedded?: boolean;
+}) {
+    if (embedded) {
+        return (
+            <div className="h-full overflow-y-auto overscroll-contain bg-[#f6f7f9] text-[#14171f]">
+                <div className="relative flex min-h-full w-full flex-col">
+                    {children}
+                </div>
+            </div>
+        );
+    }
     return (
         <div className="min-h-dvh bg-[#eceef2] text-[#14171f]">
             <div className="relative mx-auto flex min-h-dvh w-full max-w-[480px] flex-col bg-[#f6f7f9]">

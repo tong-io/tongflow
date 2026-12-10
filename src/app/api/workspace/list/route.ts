@@ -1,12 +1,13 @@
-import { desc, eq, sql } from "drizzle-orm";
+import { and, desc, eq, isNotNull, sql } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { logger } from "tongflow";
 import { getDb } from "@/db";
-import { workflows } from "@/db/schema";
+import { apps, workflows } from "@/db/schema";
 
 /**
- * GET /api/workspace/list
- * Workflow list (local)
+ * GET /api/workspace/list?page=&limit=&apps=1
+ * Workflow list (local). Each workflow carries its App's status (`app`:
+ * `{ status }` or null); `apps=1` lists only workflows published as an App.
  */
 export async function GET(request: Request) {
     try {
@@ -14,30 +15,40 @@ export async function GET(request: Request) {
         const page = parseInt(searchParams.get("page") || "1", 10);
         const limit = parseInt(searchParams.get("limit") || "10", 10);
         const offset = (page - 1) * limit;
+        const onlyApps = searchParams.get("apps") === "1";
 
         const db = await getDb();
+        const where = and(
+            eq(workflows.deleted, false),
+            onlyApps ? isNotNull(apps.id) : undefined,
+        );
 
         const countResult = await db
             .select({ count: sql<number>`count(*)` })
             .from(workflows)
-            .where(eq(workflows.deleted, false));
+            .leftJoin(apps, eq(apps.workflowId, workflows.id))
+            .where(where);
         const total = Number(countResult[0]?.count || 0);
 
-        const workflowList = await db
-            .select()
+        const rows = await db
+            .select({ workflow: workflows, appStatus: apps.status })
             .from(workflows)
-            .where(eq(workflows.deleted, false))
+            .leftJoin(apps, eq(apps.workflowId, workflows.id))
+            .where(where)
             .orderBy(desc(workflows.updatedAt))
             .limit(limit)
             .offset(offset);
 
         return NextResponse.json({
-            workflows: workflowList,
+            workflows: rows.map(({ workflow, appStatus }) => ({
+                ...workflow,
+                app: appStatus ? { status: appStatus } : null,
+            })),
             pagination: {
                 page,
                 limit,
                 total,
-                hasMore: offset + workflowList.length < total,
+                hasMore: offset + rows.length < total,
             },
         });
     } catch (error) {
