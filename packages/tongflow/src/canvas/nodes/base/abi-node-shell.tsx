@@ -6,6 +6,7 @@
  *   - presentation: title / icon / executeLabel / children
  */
 
+import { type Edge, useNodeId, useStore } from "@xyflow/react";
 import type { ReactNode } from "react";
 import type { BaseNodeData, NodeSlot } from "../../../core";
 import { useAbiExecution } from "../../hooks/use-abi-execution";
@@ -75,10 +76,19 @@ export function AbiNodeShell<F extends NodeSlot>({
     onTaskUpdate,
     transformPrompts,
 }: AbiNodeShellProps<F>) {
+    // Nodes gate on the input snapshot in their data (`texts` / `fileKeys`),
+    // which only "generate from here" fills. A node wired by hand or by the
+    // agent has none, yet a run reads its inputs from the edges; an incoming
+    // edge therefore lifts the gate, and a missing input fails the run itself.
+    const nodeId = useNodeId();
+    const hasIncomingEdge = useStore((state) =>
+        (state.edges as Edge[]).some((e) => e.target === nodeId),
+    );
+    const disabled = Boolean(executeDisabled) && !hasIncomingEdge;
     const exec = useAbiExecution({
         feature,
         form,
-        disabled: executeDisabled,
+        disabled,
         onTaskUpdate,
         transformPrompts,
     });
@@ -103,7 +113,7 @@ export function AbiNodeShell<F extends NodeSlot>({
             onCancel={exec.canCancel ? exec.cancel : undefined}
             executeLabel={executeLabel}
             executeIcon={executeIcon}
-            executeDisabled={executeDisabled || !exec.canRun}
+            executeDisabled={disabled || !exec.canRun}
             isInputNode={isInputNode}
             feature={feature}
             showPluginSelect={showPluginSelect}
