@@ -1,5 +1,10 @@
 import type { NextRequest } from "next/server";
 import { TONGFLOW_TOOL_DEFS } from "tongflow";
+import {
+    ANTHROPIC_CONTENT_FIELD,
+    anthropicErrorFields,
+    streamAnthropicTurn,
+} from "@/lib/agent/anthropic-chat";
 import { resolveChatProvider } from "@/lib/agent/chat-adapters";
 import {
     type AgentChatRequest,
@@ -19,7 +24,8 @@ export const runtime = "nodejs";
  * The loop (tool execution, canvas edits, history) lives in the browser. This
  * route only adds the user's key for the picked plugin, the graph tools and
  * the system prompt, forwards to the provider's OpenAI-compatible Chat
- * Completions endpoint, and re-emits the stream as `AgentStreamEvent`s. One
+ * Completions endpoint (Anthropic: its Messages API through the official SDK,
+ * see `anthropic-chat.ts`), and re-emits the stream as `AgentStreamEvent`s. One
  * upstream fetch piped to one response keeps it Workers-compatible.
  *
  * Errors before streaming are JSON: 400 bad request / unsupported plugin,
@@ -125,12 +131,21 @@ export async function POST(request: NextRequest) {
             : Response.json({ error: resolved.error }, { status: 400 });
     }
 
+    if (resolved.protocol === "anthropic") {
+        return anthropicResponse(body, resolved, request);
+    }
+
     const upstreamBody = JSON.stringify({
         model: body.model,
         stream: true,
         messages: [
             ...(body.system ? [{ role: "system", content: body.system }] : []),
-            ...body.messages,
+            // Claude's verbatim content only means something to Anthropic.
+            ...body.messages.map((m) => {
+                if (!(ANTHROPIC_CONTENT_FIELD in m)) return m;
+                const { [ANTHROPIC_CONTENT_FIELD]: _claude, ...rest } = m;
+                return rest;
+            }),
         ],
         tools: TOOLS,
         tool_choice: "auto",
@@ -313,12 +328,64 @@ export async function POST(request: NextRequest) {
         },
     });
 
-    return new Response(stream, {
-        headers: {
-            "Content-Type": "text/event-stream; charset=utf-8",
-            "Cache-Control": "no-cache, no-transform",
-            Connection: "keep-alive",
-            "X-Accel-Buffering": "no",
+    return new Response(stream, { headers: SSE_HEADERS });
+}
+
+const SSE_HEADERS = {
+    "Content-Type": "text/event-stream; charset=utf-8",
+    "Cache-Control": "no-cache, no-transform",
+    Connection: "keep-alive",
+    "X-Accel-Buffering": "no",
+};
+
+/** One turn on the Anthropic channel; every failure is an `error` event. */
+function anthropicResponse(
+    body: AgentChatRequest,
+    resolved: { url: string; apiKey: string; customBaseUrl?: boolean },
+    request: NextRequest,
+): Response {
+    const encoder = new TextEncoder();
+    const stream = new ReadableStream<Uint8Array>({
+        async start(controller) {
+            let closed = false;
+            const close = () => {
+                if (closed) return;
+                closed = true;
+                try {
+                    controller.close();
+                } catch {
+                    /* already closed */
+                }
+            };
+            const emit = (event: AgentStreamEvent) => {
+                if (closed) return;
+                controller.enqueue(
+                    encoder.encode(`data: ${jsonStringifyForSse(event)}\n\n`),
+                );
+            };
+            request.signal.addEventListener("abort", close);
+            try {
+                await streamAnthropicTurn(
+                    {
+                        apiKey: resolved.apiKey,
+                        baseUrl: resolved.url,
+                        customBaseUrl: Boolean(resolved.customBaseUrl),
+                        model: body.model,
+                        system: body.system,
+                        messages: body.messages,
+                        tools: TONGFLOW_TOOL_DEFS,
+                        signal: request.signal,
+                    },
+                    emit,
+                );
+            } catch (e) {
+                if (!request.signal.aborted) {
+                    emit({ type: "error", ...anthropicErrorFields(e) });
+                }
+            } finally {
+                close();
+            }
         },
     });
+    return new Response(stream, { headers: SSE_HEADERS });
 }

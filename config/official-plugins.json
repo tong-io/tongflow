@@ -7,6 +7,7 @@
         "tongflow-api-gemini",
         "tongflow-api-openai",
         "tongflow-api-deepseek",
+        "tongflow-api-anthropic",
         "tongflow-api-bytedance",
         "tongflow-router-apimart",
         "tongflow-api-xai",

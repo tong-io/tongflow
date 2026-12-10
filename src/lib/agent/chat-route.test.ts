@@ -242,4 +242,275 @@ describe("POST /api/agent/chat", () => {
         expect(upstreamCalls).toHaveLength(0);
         vi.unstubAllEnvs();
     });
+
+    it("drops Claude's verbatim content before an OpenAI-compatible provider", async () => {
+        upstreamQueue.push(sse([{ choices: [{ delta: { content: "ok" } }] }]));
+        await events(
+            await post({
+                ...turn,
+                messages: [
+                    { role: "user", content: "hi" },
+                    {
+                        role: "assistant",
+                        content: "hello",
+                        anthropic_content: [{ type: "text", text: "hello" }],
+                    },
+                    { role: "user", content: "again" },
+                ],
+            }),
+        );
+        const sent = JSON.parse(upstreamCalls[0]?.init.body as string);
+        expect(sent.messages[2]).toEqual({
+            role: "assistant",
+            content: "hello",
+        });
+    });
+});
+
+/** Anthropic Messages API SSE: `event:` + `data:` per event. */
+function anthropicSse(events: Record<string, unknown>[]): Response {
+    const body = events
+        .map((e) => `event: ${e.type}\ndata: ${JSON.stringify(e)}\n\n`)
+        .join("");
+    return new Response(body, {
+        headers: { "Content-Type": "text/event-stream" },
+    });
+}
+
+const claudeTurn = {
+    pluginId: "tongflow-api-anthropic",
+    model: "claude-opus-5-5",
+    system: "You build workflows.",
+    messages: [{ role: "user", content: "hi" }],
+};
+
+const thinking = {
+    type: "thinking",
+    thinking: "plan",
+    signature: "sig",
+};
+
+function claudeToolTurn() {
+    return anthropicSse([
+        {
+            type: "message_start",
+            message: {
+                id: "msg_1",
+                type: "message",
+                role: "assistant",
+                model: "claude-opus-5-5",
+                content: [],
+                stop_reason: null,
+                stop_sequence: null,
+                usage: { input_tokens: 10, output_tokens: 1 },
+            },
+        },
+        {
+            type: "content_block_start",
+            index: 0,
+            content_block: { type: "thinking", thinking: "", signature: "" },
+        },
+        {
+            type: "content_block_delta",
+            index: 0,
+            delta: { type: "thinking_delta", thinking: "plan" },
+        },
+        {
+            type: "content_block_delta",
+            index: 0,
+            delta: { type: "signature_delta", signature: "sig" },
+        },
+        { type: "content_block_stop", index: 0 },
+        {
+            type: "content_block_start",
+            index: 1,
+            content_block: { type: "text", text: "" },
+        },
+        {
+            type: "content_block_delta",
+            index: 1,
+            delta: { type: "text_delta", text: "On it." },
+        },
+        { type: "content_block_stop", index: 1 },
+        {
+            type: "content_block_start",
+            index: 2,
+            content_block: {
+                type: "tool_use",
+                id: "tu1",
+                name: "read_canvas",
+                input: {},
+            },
+        },
+        {
+            type: "content_block_delta",
+            index: 2,
+            delta: { type: "input_json_delta", partial_json: '{"depth":1}' },
+        },
+        { type: "content_block_stop", index: 2 },
+        {
+            type: "message_delta",
+            delta: { stop_reason: "tool_use", stop_sequence: null },
+            usage: { output_tokens: 20 },
+        },
+        { type: "message_stop" },
+    ]);
+}
+
+describe("POST /api/agent/chat (Anthropic channel)", () => {
+    beforeEach(() => {
+        env.ANTHROPIC_API_KEY = "sk-ant-test";
+    });
+
+    it("streams a Claude turn through the Messages API", async () => {
+        upstreamQueue.push(claudeToolTurn());
+        const evs = await events(await post(claudeTurn));
+
+        const call = upstreamCalls[0];
+        expect(String(call?.url)).toBe("https://api.anthropic.com/v1/messages");
+        const headers = new Headers(call?.init.headers);
+        expect(headers.get("authorization")).toBe("Bearer sk-ant-test");
+        expect(headers.get("anthropic-beta")).toContain(
+            "thinking-binding-controls-2026-08-01",
+        );
+        const sent = JSON.parse(call?.init.body as string);
+        expect(sent).toMatchObject({
+            model: "claude-opus-5-5",
+            stream: true,
+            system: "You build workflows.",
+            messages: [
+                { role: "user", content: [{ type: "text", text: "hi" }] },
+            ],
+            thinking: {
+                type: "adaptive",
+                display: "summarized",
+                block_binding: { prefix_mismatch_behavior: "drop_block" },
+            },
+            fallbacks: "default",
+        });
+        expect(sent.tools.map((t: { name: string }) => t.name)).toContain(
+            "apply_graph_patch",
+        );
+
+        expect(evs).toEqual([
+            { type: "reasoning_delta", text: "plan" },
+            { type: "text_delta", text: "On it." },
+            {
+                type: "message",
+                finishReason: "tool_calls",
+                message: {
+                    role: "assistant",
+                    content: "On it.",
+                    tool_calls: [
+                        {
+                            id: "tu1",
+                            type: "function",
+                            function: {
+                                name: "read_canvas",
+                                arguments: '{"depth":1}',
+                            },
+                        },
+                    ],
+                    anthropic_content: [
+                        thinking,
+                        { type: "text", text: "On it." },
+                        {
+                            type: "tool_use",
+                            id: "tu1",
+                            name: "read_canvas",
+                            input: { depth: 1 },
+                        },
+                    ],
+                },
+            },
+        ]);
+    });
+
+    it("replays Claude's own content and sends tool results as one user turn", async () => {
+        upstreamQueue.push(claudeToolTurn());
+        const content = [
+            thinking,
+            { type: "tool_use", id: "a", name: "read_canvas", input: {} },
+            { type: "tool_use", id: "b", name: "read_canvas", input: {} },
+        ];
+        await events(
+            await post({
+                ...claudeTurn,
+                messages: [
+                    { role: "user", content: "hi" },
+                    {
+                        role: "assistant",
+                        content: null,
+                        tool_calls: [],
+                        anthropic_content: content,
+                    },
+                    { role: "tool", tool_call_id: "a", content: "{}" },
+                    { role: "tool", tool_call_id: "b", content: "[]" },
+                ],
+            }),
+        );
+        const sent = JSON.parse(upstreamCalls[0]?.init.body as string);
+        expect(sent.messages.slice(1)).toEqual([
+            { role: "assistant", content },
+            {
+                role: "user",
+                content: [
+                    { type: "tool_result", tool_use_id: "a", content: "{}" },
+                    { type: "tool_result", tool_use_id: "b", content: "[]" },
+                ],
+            },
+        ]);
+    });
+
+    it("skips the server-side fallback behind a custom base URL", async () => {
+        env.ANTHROPIC_BASE_URL = "https://proxy.example/";
+        upstreamQueue.push(claudeToolTurn());
+        await events(await post(claudeTurn));
+        const call = upstreamCalls[0];
+        expect(String(call?.url)).toBe("https://proxy.example/v1/messages");
+        const sent = JSON.parse(call?.init.body as string);
+        expect(sent.fallbacks).toBeUndefined();
+        expect(new Headers(call?.init.headers).get("anthropic-beta")).toBe(
+            "thinking-binding-controls-2026-08-01",
+        );
+    });
+
+    it("turns an API error into an error event", async () => {
+        upstreamQueue.push(
+            new Response(
+                JSON.stringify({
+                    type: "error",
+                    error: {
+                        type: "authentication_error",
+                        message: "invalid x-api-key",
+                    },
+                }),
+                {
+                    status: 401,
+                    headers: { "Content-Type": "application/json" },
+                },
+            ),
+        );
+        const evs = await events(await post(claudeTurn));
+        expect(evs).toHaveLength(1);
+        expect(evs[0]).toMatchObject({
+            type: "error",
+            status: 401,
+            retryable: false,
+        });
+        expect((evs[0] as { message: string }).message).toContain(
+            "invalid x-api-key",
+        );
+    });
+
+    it("428 names ANTHROPIC_API_KEY when unset", async () => {
+        delete env.ANTHROPIC_API_KEY;
+        vi.stubEnv("ANTHROPIC_API_KEY", "");
+        const res = await post(claudeTurn);
+        expect(res.status).toBe(428);
+        expect(await res.json()).toMatchObject({
+            envKey: "ANTHROPIC_API_KEY",
+        });
+        vi.unstubAllEnvs();
+    });
 });

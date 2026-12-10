@@ -2,7 +2,8 @@
  * Which plugins the side-panel agent can chat through, and how.
  *
  * The agent talks to an OpenAI-compatible Chat Completions endpoint with the
- * user's own key for that plugin. A plugin is pickable when it declares the
+ * user's own key for that plugin; Anthropic is the exception, reached through
+ * its own Messages API (`protocol: "anthropic"`, see `anthropic-chat.ts`). A plugin is pickable when it declares the
  * gen-text slot (installed) AND has an entry here (its provider exposes
  * streaming tool-use chat). Modal-hosted LLM plugins run as tasks and have no
  * such endpoint, so they are deliberately absent.
@@ -23,9 +24,19 @@ export interface ChatAdapter {
     chatPath: string;
     /** Tool calling isn't documented by the provider; not verified yet. */
     experimental?: boolean;
+    /** Wire protocol; absent = OpenAI-compatible Chat Completions. */
+    protocol?: "anthropic";
 }
 
 export const CHAT_ADAPTERS: Readonly<Record<string, ChatAdapter>> = {
+    "tongflow-api-anthropic": {
+        keyEnv: ["ANTHROPIC_API_KEY"],
+        baseUrlEnv: "ANTHROPIC_BASE_URL",
+        defaultBaseUrl: "https://api.anthropic.com",
+        // The SDK appends its own paths to the base URL.
+        chatPath: "",
+        protocol: "anthropic",
+    },
     "tongflow-router-openrouter": {
         keyEnv: ["OPENROUTER_API_KEY"],
         defaultBaseUrl: "https://openrouter.ai/api/v1",
@@ -94,6 +105,7 @@ export const CHAT_ADAPTERS: Readonly<Record<string, ChatAdapter>> = {
 
 /** Default-channel order when several have keys; the rest follow. */
 export const CHAT_PLUGIN_PREFERENCE: readonly string[] = [
+    "tongflow-api-anthropic",
     "tongflow-router-openrouter",
     "tongflow-api-deepseek",
     "tongflow-api-bytedance",
@@ -104,7 +116,15 @@ export function isChatCapablePlugin(pluginId: string): boolean {
 }
 
 export type ChatProviderResolution =
-    | { ok: true; url: string; apiKey: string }
+    | {
+          ok: true;
+          url: string;
+          apiKey: string;
+          /** Anthropic only: `url` is then the SDK's base URL. */
+          protocol?: "anthropic";
+          /** Anthropic only: the user overrode the base URL (a proxy). */
+          customBaseUrl?: boolean;
+      }
     | { ok: false; error: "unsupported_plugin" }
     | { ok: false; error: "missing_key"; envKey: string };
 
@@ -127,11 +147,18 @@ export function resolveChatProvider(
             envKey: adapter.keyEnv[0] as string,
         };
     }
-    const base = (
-        (adapter.baseUrlEnv && lookup(adapter.baseUrlEnv)?.trim()) ||
-        adapter.defaultBaseUrl
-    ).replace(/\/+$/, "");
-    return { ok: true, url: `${base}${adapter.chatPath}`, apiKey };
+    const override =
+        (adapter.baseUrlEnv && lookup(adapter.baseUrlEnv)?.trim()) || "";
+    const base = (override || adapter.defaultBaseUrl).replace(/\/+$/, "");
+    return {
+        ok: true,
+        url: `${base}${adapter.chatPath}`,
+        apiKey,
+        ...(adapter.protocol === "anthropic" && {
+            protocol: "anthropic",
+            customBaseUrl: Boolean(override),
+        }),
+    };
 }
 
 /** One pickable chat channel as the panel sees it — no secrets. */
