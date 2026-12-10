@@ -248,6 +248,16 @@ export function createFlowSlice(
     };
     // Depth of active `historyBatch` calls; commits are swallowed while > 0.
     let batchDepth = 0;
+    // Node-created notices held back during a batch, sent once at its end so
+    // the canvas frames the batch's new nodes together instead of each one.
+    let pendingCreated: string[] = [];
+    const announceCreated = (nodeIds: string[]) => {
+        if (batchDepth > 0) {
+            pendingCreated.push(...nodeIds);
+            return;
+        }
+        get().nodeCreatedCallbacks.forEach((cb) => cb(nodeIds));
+    };
 
     const layoutSettleWatch: { scope: Set<string> | null; until: number } = {
         scope: null,
@@ -352,6 +362,14 @@ export function createFlowSlice(
                 return fn();
             } finally {
                 batchDepth--;
+                if (batchDepth === 0 && pendingCreated.length > 0) {
+                    const alive = new Set(get().nodes.map((n) => n.id));
+                    const created = [...new Set(pendingCreated)].filter((id) =>
+                        alive.has(id),
+                    );
+                    pendingCreated = [];
+                    if (created.length > 0) announceCreated(created);
+                }
             }
         },
         resetHistoryCoalescing: resetCommitTracker,
@@ -475,7 +493,7 @@ export function createFlowSlice(
             };
             set({ nodes: nodes.concat(newNode) });
             // Notify canvas listeners that a node was inserted
-            get().nodeCreatedCallbacks.forEach((cb) => cb([nodeId]));
+            announceCreated([nodeId]);
             return nodeId;
         },
         removeNode: (nodeId) => {
@@ -643,7 +661,7 @@ export function createFlowSlice(
             });
             // Announce only the brand-new node ids
             if (newlyCreatedIds.length > 0) {
-                get().nodeCreatedCallbacks.forEach((cb) => cb(newlyCreatedIds));
+                announceCreated(newlyCreatedIds);
             }
             return ids;
         },
@@ -743,7 +761,7 @@ export function createFlowSlice(
             });
             get().clearCombo();
             // Same notification path as addNode
-            get().nodeCreatedCallbacks.forEach((cb) => cb([nodeId]));
+            announceCreated([nodeId]);
             return nodeId;
         },
 

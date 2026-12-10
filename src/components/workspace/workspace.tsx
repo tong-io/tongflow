@@ -19,6 +19,9 @@ import { FlowCanvas, useFlow, useTaskStore } from "tongflow/canvas";
 import { useEdgeRuntime } from "@/hooks/use-edge-runtime";
 import { usePreloadFeatures } from "@/hooks/use-features";
 import { useWorkflowRecovery } from "@/hooks/use-workflow-recovery";
+import { AgentHighlights } from "./agent/agent-highlights";
+import { AgentPanel } from "./agent/agent-panel";
+import { AgentToggleButton } from "./agent/agent-toggle-button";
 import { AppView } from "./app-view/app-view";
 import { BrandWordmark } from "./brand-wordmark";
 import { ModeSwitch } from "./mode-switch";
@@ -205,6 +208,7 @@ function WorkspaceInner({
                 </div>
 
                 <div className="absolute right-5 top-5 z-10 flex items-center gap-3">
+                    {!isAppMode && <AgentToggleButton />}
                     <WorkspaceNav />
                 </div>
 
@@ -214,6 +218,9 @@ function WorkspaceInner({
 
                 <OnboardingGate />
             </div>
+            {/* Side-panel agent: the canvas gives way; not in App mode. */}
+            {!isAppMode && <AgentPanel />}
+            <AgentHighlights />
         </div>
     );
 }

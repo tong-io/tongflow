@@ -226,7 +226,9 @@
         "save": "Save",
         "later": "Maybe later",
         "saved": "Saved! Re-run the node and you're good.",
-        "done": "Done"
+        "done": "Done",
+        "bodyAgent": "{key} isn't set yet. Use the button below to create one, paste it here and save, and the agent is ready to chat.",
+        "savedAgent": "Saved! Head back to the agent and carry on."
     },
     "portfolio": {
         "title": "My Portfolio",
@@ -251,5 +253,57 @@
         "retry": "Retry",
         "operationFailed": "Operation failed, please try again",
         "fetchFailed": "Failed to load portfolio, please retry"
+    },
+    "Agent": {
+        "title": "Agent",
+        "open": "Open the agent",
+        "close": "Close",
+        "newConversation": "New chat",
+        "pickChannel": "Provider",
+        "pickModel": "Model",
+        "experimental": "(experimental)",
+        "connectMore": "Connect another provider…",
+        "channelsFailed": "Couldn't load the model providers. Refresh the page and try again.",
+        "noChannelTitle": "No model to chat with yet",
+        "noChannelBody": "The agent chats through a text-model plugin such as OpenRouter, DeepSeek or Volcano Ark. Install one under Plugins, then come back.",
+        "connectTitle": "Connect a model to get started",
+        "connectBody": "Pick a provider and paste its API key. The key stays in your own settings.",
+        "connectLater": "Not now",
+        "emptyHint": "Tell me what you want to make and I'll build the workflow on the canvas. When it's ready, you press Run.",
+        "example1": "Make a picture of a cat, then turn it into a video",
+        "example2": "Merge the two photos I uploaded into one",
+        "example3": "Transcribe what's said in the video on the canvas",
+        "thinking": "Thinking…",
+        "removeAttachment": "Remove",
+        "placeholder": "What do you want to make? Enter to send, Shift+Enter for a new line",
+        "attach": "Add files",
+        "stop": "Stop",
+        "send": "Send",
+        "turnLimit": "That took too many steps, so I stopped here. Check the canvas and tell me what to do next.",
+        "noModel": "This provider has no model to chat with. Try another one.",
+        "missingKey": "This provider has no API key yet ({key}). Add it, then press Retry.",
+        "failed": "Something went wrong: {message}",
+        "retry": "Retry",
+        "tools": {
+            "patch": "Canvas edit",
+            "read": "Canvas check",
+            "validate": "Workflow check",
+            "describe": "Node lookup: {type}",
+            "stepsFailed": "{failed} of {total} steps failed",
+            "needsFix": "still needs fixing"
+        },
+        "changes": {
+            "title": "Changes this turn",
+            "undone": "Changes undone",
+            "added": "{count, plural, one {# node added} other {# nodes added}}",
+            "edges": "{count, plural, one {# connection} other {# connections}}",
+            "changed": "{count, plural, one {# node edited} other {# nodes edited}}",
+            "removed": "{count, plural, one {# node removed} other {# nodes removed}}",
+            "separator": ", ",
+            "locate": "Show",
+            "undo": "Undo turn",
+            "undoBlocked": "Nodes or connections changed after this turn, so it can't be undone in one go. Use the undo button at the top left to step back.",
+            "runHint": "Green outlines are new, amber ones were edited. If it looks right, press Run."
+        }
     }
 }

@@ -226,7 +226,9 @@
         "save": "保存",
         "later": "稍后再说",
         "saved": "已保存！重新运行节点就能用了。",
-        "done": "完成"
+        "done": "完成",
+        "bodyAgent": "{key} 还没配置。点下面的按钮去创建一个，回来粘贴保存，就能和 AI 助手对话了。",
+        "savedAgent": "已保存！回到 AI 助手接着聊吧。"
     },
     "portfolio": {
         "title": "我的作品集",
@@ -251,5 +253,57 @@
         "retry": "重试",
         "operationFailed": "操作失败，请重试",
         "fetchFailed": "获取作品集失败，请重试"
+    },
+    "Agent": {
+        "title": "AI 助手",
+        "open": "打开 AI 助手",
+        "close": "收起",
+        "newConversation": "新对话",
+        "pickChannel": "选渠道",
+        "pickModel": "选模型",
+        "experimental": "（实验）",
+        "connectMore": "连接其他渠道…",
+        "channelsFailed": "读取模型渠道失败，刷新页面再试试。",
+        "noChannelTitle": "还没有能对话的模型",
+        "noChannelBody": "AI 助手要借一个文本模型插件来对话，比如 OpenRouter、DeepSeek 或火山方舟。先在「插件」里装一个，再回来。",
+        "connectTitle": "连上一个模型就能开始",
+        "connectBody": "选一个渠道，填上它的 API Key。Key 只存在你自己的设置里。",
+        "connectLater": "先不连",
+        "emptyHint": "说说你想做什么，我在画布上帮你把工作流搭好。搭好后你自己点「运行」。",
+        "example1": "做一张猫的图片，再把它变成一段视频",
+        "example2": "把我上传的两张照片合成一张",
+        "example3": "把画布上那段视频里的话转成文字",
+        "thinking": "思考中…",
+        "removeAttachment": "移除",
+        "placeholder": "想做什么？Enter 发送，Shift+Enter 换行",
+        "attach": "添加文件",
+        "stop": "停止",
+        "send": "发送",
+        "turnLimit": "这一轮步骤太多，先停在这里。看看画布，需要的话接着说。",
+        "noModel": "这个渠道没有能对话的模型，换一个渠道试试。",
+        "missingKey": "这个渠道还没填 API Key（{key}）。填好后点「重试」。",
+        "failed": "出错了：{message}",
+        "retry": "重试",
+        "tools": {
+            "patch": "修改画布",
+            "read": "查看画布",
+            "validate": "检查工作流",
+            "describe": "查看节点 {type}",
+            "stepsFailed": "{failed}/{total} 步没成功",
+            "needsFix": "还有问题要改"
+        },
+        "changes": {
+            "title": "本轮改动",
+            "undone": "本轮改动已撤销",
+            "added": "新增 {count} 个节点",
+            "edges": "{count} 条连线",
+            "changed": "改了 {count} 个节点",
+            "removed": "删了 {count} 个节点",
+            "separator": "，",
+            "locate": "定位",
+            "undo": "撤销本轮",
+            "undoBlocked": "之后画布又有增删，没法整轮撤销了，可以用左上角的撤销按钮一步步退回。",
+            "runHint": "绿框是新加的，黄框是改过的。看着没问题就点「运行」。"
+        }
     }
 }

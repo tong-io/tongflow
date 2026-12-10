@@ -13,6 +13,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   dialog lists the plugins that will bill the user's own accounts (API keys or Modal
   GPU time), shows whether each required key is set, and offers "Switch plugin…" to
   jump to the node. Free runs look as before.
+- **Side-panel agent.** An "Agent" button (top right, Create and Execute modes)
+  opens a chat column beside the canvas. Describe what you want and it builds or
+  edits the workflow with the graph tools; you press Run yourself. It chats through
+  one of your installed text-model plugins (OpenRouter, DeepSeek, Volcano Ark and
+  others) with your own key, and links straight to the key dialog when none is set.
+  Each turn's new nodes are outlined green and edited ones amber; a card in the
+  chat shows the turn's changes with "Show" and "Undo turn". Conversations are not
+  saved.
 
 ## [1.1.1] - 2026-11-22
 
