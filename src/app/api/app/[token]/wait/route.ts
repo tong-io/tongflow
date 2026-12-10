@@ -1,5 +1,5 @@
 /**
- * GET /api/app/<link token>/wait?taskId=…&reconnect=…
+ * GET /api/app/<link token>/wait?taskId=…
  * Progress of a run started through this link (SSE, same frames as
  * /api/task/wait). Other tasks are not found.
  */
@@ -22,10 +22,10 @@ export async function GET(
     if (!task) {
         return appError(404, "APP_TASK_NOT_FOUND", "Run not found");
     }
-    // Only a task that has not started yet may be dispatched; anything else
-    // is a reconnect, so a reloaded page never starts a second run.
+    // A run that has started is only ever followed, never dispatched again,
+    // so a reloaded page cannot start it twice. Pending runs are dispatched;
+    // finished ones replay their result as one frame.
     const reconnect =
-        request.nextUrl.searchParams.get("reconnect") === "true" ||
-        task.status !== "pending";
+        task.status === "processing" || task.status === "cancelled";
     return streamTask(request, taskId, reconnect);
 }
