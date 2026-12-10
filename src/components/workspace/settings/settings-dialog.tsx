@@ -238,6 +238,16 @@ export function SettingsDialog() {
 
     const sections = useMemo(() => buildSettingsSections(decls), [decls]);
 
+    // `?settings=1` opens the dialog (e.g. from an App page asking the user
+    // to connect compute); the parameter is dropped once handled.
+    useEffect(() => {
+        const url = new URL(window.location.href);
+        if (!url.searchParams.has("settings")) return;
+        url.searchParams.delete("settings");
+        window.history.replaceState(window.history.state, "", url);
+        setOpen(true);
+    }, []);
+
     useEffect(() => {
         if (open) void fetchEnv();
     }, [open, fetchEnv]);

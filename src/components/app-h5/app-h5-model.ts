@@ -23,6 +23,8 @@ export class AppH5Error extends Error {
     constructor(
         readonly code: string,
         message?: string,
+        /** What the refusal names (e.g. the missing key: `{ key, url }`). */
+        readonly params?: Record<string, string | number>,
     ) {
         super(message ?? code);
         this.name = "AppH5Error";
@@ -34,6 +36,13 @@ export class AppH5Error extends Error {
  * confirm a paid run) and they declined: the page returns to the form.
  */
 export const CANCELLED = "CANCELLED";
+
+/**
+ * The code for a call refused because the user is not signed in (where
+ * each person runs an App on their own account). The host's sign-in flow
+ * takes over; the page keeps the form as it was.
+ */
+export const SIGN_IN_REQUIRED = "SIGN_IN_REQUIRED";
 
 /** One SSE frame of a run (`/api/task/wait` shape). */
 export interface AppRunFrame {
@@ -83,6 +92,49 @@ export function initialFormValues(view: AppH5View): FormValues {
         if (p.defaultValue !== undefined) params[p.key] = p.defaultValue;
     }
     return { fields, params };
+}
+
+/**
+ * The form as it was left (e.g. before signing in sent the page away),
+ * over the App's defaults. Values for fields or parameters the App no
+ * longer has are dropped; anything malformed is ignored.
+ */
+export function restoreFormValues(
+    view: AppH5View,
+    stored: unknown,
+): FormValues {
+    const values = initialFormValues(view);
+    if (!stored || typeof stored !== "object") return values;
+    const { fields, params } = stored as Partial<
+        Record<keyof FormValues, unknown>
+    >;
+    const isStrings = (v: unknown): v is string[] =>
+        Array.isArray(v) && v.every((x) => typeof x === "string");
+    if (fields && typeof fields === "object") {
+        for (const f of view.fields) {
+            const v = (fields as Record<string, unknown>)[f.key] as
+                | AppFieldValue
+                | undefined;
+            if (!v || typeof v !== "object") continue;
+            const next: AppFieldValue = {};
+            if (isStrings(v.texts)) next.texts = v.texts;
+            if (isStrings(v.fileKeys)) next.fileKeys = v.fileKeys;
+            if (next.texts || next.fileKeys) values.fields[f.key] = next;
+        }
+    }
+    if (params && typeof params === "object") {
+        for (const p of view.params) {
+            const v = (params as Record<string, unknown>)[p.key];
+            if (v === undefined) continue;
+            if (
+                v === null ||
+                ["string", "number", "boolean"].includes(typeof v)
+            ) {
+                values.params[p.key] = v;
+            }
+        }
+    }
+    return values;
 }
 
 export function fieldHasValue(field: AppField, values: FormValues): boolean {
@@ -138,7 +190,13 @@ export type RunState =
           percent?: number;
       }
     | { phase: "done"; taskId: string; outputs: Record<string, string[]> }
-    | { phase: "failed"; code?: string; detail?: string }
+    | {
+          phase: "failed";
+          code?: string;
+          detail?: string;
+          /** What the failure names, e.g. a missing key (`errorParams`). */
+          params?: Record<string, string | number>;
+      }
     | { phase: "stopped" };
 
 export function runningState(taskId: string): RunState {
@@ -212,10 +270,14 @@ export function reduceRunFrame(state: RunState, frame: AppRunFrame): RunState {
         case "WORKFLOW_FAILED":
         case "FAILED": {
             const code = frame.data?.errorCode;
+            const params = frame.data?.errorParams;
             return {
                 phase: "failed",
                 ...(typeof code === "string" ? { code } : {}),
                 detail: failureDetail(frame.data),
+                ...(params && typeof params === "object"
+                    ? { params: params as Record<string, string | number> }
+                    : {}),
             };
         }
         case "CANCELLED":

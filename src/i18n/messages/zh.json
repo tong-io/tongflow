@@ -228,7 +228,9 @@
         "saved": "已保存！重新运行节点就能用了。",
         "done": "完成",
         "bodyAgent": "{key} 还没配置。点下面的按钮去创建一个，回来粘贴保存，就能和 AI 助手对话了。",
-        "savedAgent": "已保存！回到 AI 助手接着聊吧。"
+        "savedAgent": "已保存！回到 AI 助手接着聊吧。",
+        "bodyApp": "这个 App 要用你自己的 {key} 来跑。点下面的按钮去创建一个，回来粘贴保存，再点一次生成。",
+        "savedApp": "已保存！回到 App 再点一次生成。"
     },
     "portfolio": {
         "title": "我的作品集",
@@ -350,7 +352,11 @@
         "limitTitle": "这个链接的次数用完了",
         "limitHint": "作者给这个链接设了次数上限。可以请作者调高上限，或者要一条新链接。",
         "notFoundTitle": "这个链接已经失效",
-        "notFoundHint": "作者可能换了新链接，请向分享给你的人要一下。"
+        "notFoundHint": "作者可能换了新链接，请向分享给你的人要一下。",
+        "failedHintViewer": "可以再试一次。",
+        "setupTitle": "还差一步设置",
+        "addKey": "填写 API Key",
+        "openSettings": "打开设置"
     },
     "AppPublish": {
         "title": "发布为 App",
@@ -379,6 +385,7 @@
         "qrCode": "二维码",
         "qrHint": "手机扫一扫就能打开",
         "runCount": "已运行 {count} 次",
+        "viewerRunsNote": "打开链接的人登录后，用自己的账号和 API Key 运行，生成结果留在他们自己的空间里。",
         "limitLabel": "上限",
         "limitNone": "不限",
         "limitInvalid": "上限要填正整数，留空就是不限",

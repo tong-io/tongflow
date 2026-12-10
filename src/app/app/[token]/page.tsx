@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { AppLinkPage } from "@/components/app-h5/app-link-page";
+import { getAppStore } from "@/lib/app/app-store.server";
 import { findAppByToken, publicAppView } from "@/lib/app/apps.server";
 
 /**
@@ -37,13 +38,30 @@ export async function generateMetadata({
 
 export default async function AppPage({ params }: { params: Params }) {
     const { token } = await params;
+    const { runsAs } = getAppStore();
     const app = await findAppByToken(token);
-    if (!app) return <AppLinkPage token={token} view={null} />;
+    if (!app) return <AppLinkPage token={token} view={null} runsAs={runsAs} />;
     if (app.status !== "live") {
-        return <AppLinkPage token={token} view={null} notice="offline" />;
+        return (
+            <AppLinkPage
+                token={token}
+                view={null}
+                notice="offline"
+                runsAs={runsAs}
+            />
+        );
     }
     if (app.maxRuns !== null && app.runCount >= app.maxRuns) {
-        return <AppLinkPage token={token} view={null} notice="limit" />;
+        return (
+            <AppLinkPage
+                token={token}
+                view={null}
+                notice="limit"
+                runsAs={runsAs}
+            />
+        );
     }
-    return <AppLinkPage token={token} view={publicAppView(app)} />;
+    return (
+        <AppLinkPage token={token} view={publicAppView(app)} runsAs={runsAs} />
+    );
 }

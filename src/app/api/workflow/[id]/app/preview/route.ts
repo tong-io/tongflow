@@ -18,11 +18,7 @@ import { type NextRequest, NextResponse } from "next/server";
 import { logger } from "tongflow";
 import { getDb, tasks, workflows } from "@/db";
 import { type AppParamRef, materializeAppRun } from "@/lib/app/app-snapshot";
-import {
-    appError,
-    appNotReadyReason,
-    snapshotFromFlow,
-} from "@/lib/app/apps.server";
+import { appError, appNotReady, snapshotFromFlow } from "@/lib/app/apps.server";
 import { checkConcurrentTaskLimit } from "@/lib/task/concurrency.server";
 import { streamTask } from "@/lib/task/task-stream.server";
 
@@ -119,9 +115,9 @@ export async function POST(request: NextRequest, context: { params: Params }) {
             });
         }
 
-        const notReady = await appNotReadyReason(built.snapshot);
+        const notReady = await appNotReady(built.snapshot);
         if (notReady) {
-            return appError(409, "APP_NOT_READY", notReady);
+            return appError(409, "APP_NOT_READY", notReady.message);
         }
 
         const concurrency = await checkConcurrentTaskLimit();

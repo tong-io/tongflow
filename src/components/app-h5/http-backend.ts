@@ -10,15 +10,44 @@ import {
     type AppH5Backend,
     AppH5Error,
     type AppRunFrame,
+    SIGN_IN_REQUIRED,
 } from "./app-h5-model";
 
+/**
+ * Not signed in, where each person runs an App on their own account: hand
+ * over to the host's sign-in (the same cancelable event the canvas API
+ * client raises on a 401).
+ */
+function signInRequired(): AppH5Error {
+    window.dispatchEvent(
+        new CustomEvent("tf:unauthorized", { cancelable: true }),
+    );
+    return new AppH5Error(SIGN_IN_REQUIRED);
+}
+
 async function refusal(res: Response): Promise<AppH5Error> {
+    if (res.status === 401) return signInRequired();
     try {
         const body = (await res.json()) as {
             code?: unknown;
             error?: unknown;
-            reason?: { code?: unknown };
+            reason?: { code?: unknown; key?: unknown; url?: unknown };
         };
+        // A key missing from the user's own settings: the same failure a
+        // run reports once started, so the page offers the same fix.
+        const reason = body.reason;
+        if (reason?.code === "missingKey" && typeof reason.key === "string") {
+            return new AppH5Error(
+                "missing_api_key",
+                typeof body.error === "string" ? body.error : undefined,
+                {
+                    key: reason.key,
+                    ...(typeof reason.url === "string"
+                        ? { url: reason.url }
+                        : {}),
+                },
+            );
+        }
         if (typeof body.code === "string") {
             // A machine-readable reason, when given, says more than the text.
             const detail =
@@ -102,6 +131,10 @@ export function createHttpBackend(routes: HttpBackendRoutes): AppH5Backend {
                     }
                 };
                 xhr.onload = () => {
+                    if (xhr.status === 401) {
+                        reject(signInRequired());
+                        return;
+                    }
                     let body: Record<string, unknown> = {};
                     try {
                         body = JSON.parse(xhr.responseText);

@@ -9,6 +9,7 @@ import {
     type RunState,
     reduceRunFrame,
     runningState,
+    SIGN_IN_REQUIRED,
 } from "./app-h5-model";
 
 const RETRY_MS = 2000;
@@ -81,6 +82,15 @@ export function useAppRun(backend: AppH5Backend, storageKey?: string) {
                         commit({ phase: "failed", code: "RUN_LOST" });
                         return;
                     }
+                    // Signed out meanwhile: keep the run to resume once
+                    // signed in again; the host's sign-in takes over.
+                    if (
+                        error instanceof AppH5Error &&
+                        error.code === SIGN_IN_REQUIRED
+                    ) {
+                        commit({ phase: "idle" });
+                        return;
+                    }
                     if (error instanceof AppH5Error) {
                         writeStored(storageKey, null);
                         commit({ phase: "failed", code: error.code });
@@ -146,8 +156,13 @@ export function useAppRun(backend: AppH5Backend, storageKey?: string) {
                 commit(runningState(taskId));
                 follow(taskId);
             } catch (error) {
-                // The backend asked first and the user said no: back to the form.
-                if (error instanceof AppH5Error && error.code === CANCELLED) {
+                // The backend asked first and the user said no, or the user
+                // has to sign in first: back to the form, as filled.
+                if (
+                    error instanceof AppH5Error &&
+                    (error.code === CANCELLED ||
+                        error.code === SIGN_IN_REQUIRED)
+                ) {
                     commit({ phase: "idle" });
                     return;
                 }
@@ -159,6 +174,7 @@ export function useAppRun(backend: AppH5Backend, storageKey?: string) {
                               ...(error.message !== error.code
                                   ? { detail: error.message }
                                   : {}),
+                              ...(error.params ? { params: error.params } : {}),
                           }
                         : { phase: "failed", code: "NETWORK" },
                 );

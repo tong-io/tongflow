@@ -36,8 +36,11 @@ export function MissingKeyDialog({
 }: {
     request: MissingKeyRequest | null;
     onClose: () => void;
-    /** "agent": the key is for the side-panel agent's chat channel. */
-    purpose?: "node" | "agent";
+    /**
+     * "agent": the key is for the side-panel agent's chat channel; "app":
+     * for running an App someone shared.
+     */
+    purpose?: "node" | "agent" | "app";
 }) {
     const t = useTranslations("MissingKeyDialog");
     const [decls, setDecls] = useState<PluginEnvDecl[]>([]);
@@ -99,9 +102,16 @@ export function MissingKeyDialog({
                             : t("title")}
                     </DialogTitle>
                     <DialogDescription className="pt-2 text-left">
-                        {t(purpose === "agent" ? "bodyAgent" : "body", {
-                            key: request.key,
-                        })}
+                        {t(
+                            purpose === "agent"
+                                ? "bodyAgent"
+                                : purpose === "app"
+                                  ? "bodyApp"
+                                  : "body",
+                            {
+                                key: request.key,
+                            },
+                        )}
                     </DialogDescription>
                 </DialogHeader>
 
@@ -109,7 +119,13 @@ export function MissingKeyDialog({
                     <>
                         <div className="flex items-center gap-2 rounded-md bg-emerald-50 p-3 text-sm text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300">
                             <CheckCircle2 className="h-4 w-4 shrink-0" />
-                            {t(purpose === "agent" ? "savedAgent" : "saved")}
+                            {t(
+                                purpose === "agent"
+                                    ? "savedAgent"
+                                    : purpose === "app"
+                                      ? "savedApp"
+                                      : "saved",
+                            )}
                         </div>
                         <div className="flex justify-end">
                             <Button type="button" onClick={onClose}>

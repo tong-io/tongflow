@@ -2,7 +2,19 @@
 
 import { Check, Loader2 } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { useMemo, useState } from "react";
+import {
+    type Dispatch,
+    type SetStateAction,
+    useEffect,
+    useMemo,
+    useRef,
+    useState,
+} from "react";
+import {
+    MissingKeyDialog,
+    type MissingKeyRequest,
+} from "@/components/workspace/missing-key-dialog";
+import { localizeTaskError } from "@/lib/task/error-localize";
 import {
     AppH5Frame,
     AppH5Notice,
@@ -14,9 +26,11 @@ import {
     type AppH5Backend,
     type AppH5View,
     buildRunRequest,
+    type FormValues,
     initialFormValues,
     missingFields,
     type RunState,
+    restoreFormValues,
     runProgress,
 } from "./app-h5-model";
 import {
@@ -42,6 +56,52 @@ const MESSAGE_FOR_CODE: Record<string, string> = {
     NETWORK: "network",
     RUN_LOST: "runLost",
 };
+
+/**
+ * Failures the person fixes in their own settings, when the App runs on
+ * their account: a missing key (fixed in place) or no compute connected.
+ */
+const SETUP_CODES = new Set([
+    "missing_api_key",
+    "modal_not_connected",
+    "executor_provision_failed",
+]);
+
+/** Where a signed-in person sets up keys and compute. */
+const SETTINGS_URL = "/workspace?settings=1";
+
+/**
+ * The form's values, kept for this tab under `storageKey` so they survive
+ * the page leaving and coming back (signing in, a trip to settings).
+ */
+function useFormValues(
+    view: AppH5View,
+    storageKey?: string,
+): [FormValues, Dispatch<SetStateAction<FormValues>>] {
+    const [values, setValues] = useState(() => initialFormValues(view));
+    // Restored after mount (the server renders the defaults), and nothing
+    // is written before that, so a stored form is never overwritten.
+    const restored = useRef(false);
+    useEffect(() => {
+        if (!storageKey || !restored.current) return;
+        try {
+            sessionStorage.setItem(storageKey, JSON.stringify(values));
+        } catch {
+            /* private mode: nothing kept */
+        }
+    }, [storageKey, values]);
+    useEffect(() => {
+        if (!storageKey) return;
+        try {
+            const raw = sessionStorage.getItem(storageKey);
+            if (raw) setValues(restoreFormValues(view, JSON.parse(raw)));
+        } catch {
+            /* nothing usable kept */
+        }
+        restored.current = true;
+    }, [storageKey, view]);
+    return [values, setValues];
+}
 
 const primaryButton =
     "flex h-[52px] w-full items-center justify-center gap-2 rounded-[14px] bg-[#14171f] text-[16px] font-bold text-white disabled:opacity-40";
@@ -144,6 +204,8 @@ export function AppH5({
     initialNotice,
     embedded = false,
     describeRefusal,
+    runsAs = "author",
+    formStorageKey,
 }: {
     view: AppH5View;
     backend: AppH5Backend;
@@ -157,11 +219,23 @@ export function AppH5({
      * to the author, not a link holder); `null` falls back to the default.
      */
     describeRefusal?: (code: string, detail?: string) => string | null;
+    /**
+     * Whose run it is: the author's (link holders can only tell them when
+     * something is off) or the viewer's own (missing keys and compute are
+     * theirs to set up, so the page offers the fix).
+     */
+    runsAs?: "author" | "viewer";
+    /** Where to keep the form while the page is away (e.g. signing in). */
+    formStorageKey?: string;
 }) {
     const t = useTranslations("AppPage");
-    const [values, setValues] = useState(() => initialFormValues(view));
+    const tErr = useTranslations("TaskErrors");
+    const [values, setValues] = useFormValues(view, formStorageKey);
     const { state, start, stop, reset } = useAppRun(backend, storageKey);
     const [saving, setSaving] = useState(false);
+    const [keyRequest, setKeyRequest] = useState<MissingKeyRequest | null>(
+        null,
+    );
 
     const missing = missingFields(view, values);
     const failedCode = state.phase === "failed" ? state.code : undefined;
@@ -195,6 +269,30 @@ export function AppH5({
               : null))
         : null;
     const runFailed = state.phase === "failed" && !inlineMessage;
+    const setup =
+        runFailed &&
+        runsAs === "viewer" &&
+        failedCode &&
+        SETUP_CODES.has(failedCode)
+            ? {
+                  message: localizeTaskError(tErr, {
+                      message: failedDetail,
+                      errorCode: failedCode,
+                      errorParams: state.params,
+                  }),
+                  missingKey:
+                      failedCode === "missing_api_key" &&
+                      typeof state.params?.key === "string"
+                          ? {
+                                key: state.params.key,
+                                url:
+                                    typeof state.params.url === "string"
+                                        ? state.params.url
+                                        : undefined,
+                            }
+                          : null,
+              }
+            : null;
 
     const generate = () => {
         if (missing.length > 0) return;
@@ -229,13 +327,41 @@ export function AppH5({
                     </AppH5Card>
                 )}
 
-                {runFailed && (
+                {setup && (
+                    <AppH5Card>
+                        <div className="text-[15px] font-semibold">
+                            {t("setupTitle")}
+                        </div>
+                        <p className="text-sm leading-relaxed text-[#6b7280]">
+                            {setup.message}
+                        </p>
+                        {setup.missingKey ? (
+                            <button
+                                type="button"
+                                onClick={() => setKeyRequest(setup.missingKey)}
+                                className={ghostButton}
+                            >
+                                {t("addKey")}
+                            </button>
+                        ) : (
+                            <a href={SETTINGS_URL} className={ghostButton}>
+                                {t("openSettings")}
+                            </a>
+                        )}
+                    </AppH5Card>
+                )}
+
+                {runFailed && !setup && (
                     <AppH5Card>
                         <div className="text-[15px] font-semibold">
                             {t("failedTitle")}
                         </div>
                         <p className="text-sm leading-relaxed text-[#6b7280]">
-                            {t("failedHint")}
+                            {t(
+                                runsAs === "viewer"
+                                    ? "failedHintViewer"
+                                    : "failedHint",
+                            )}
                         </p>
                         {state.phase === "failed" && state.detail && (
                             <p className="rounded-xl bg-[#f6f7f9] p-2.5 font-mono text-[11px] leading-relaxed break-words text-[#9ca3af]">
@@ -354,6 +480,14 @@ export function AppH5({
                     </>
                 )}
             </div>
+            <MissingKeyDialog
+                request={keyRequest}
+                purpose="app"
+                onClose={() => {
+                    setKeyRequest(null);
+                    reset();
+                }}
+            />
         </AppH5Frame>
     );
 }

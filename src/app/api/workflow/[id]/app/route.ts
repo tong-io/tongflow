@@ -16,8 +16,9 @@
 import { and, eq } from "drizzle-orm";
 import { type NextRequest, NextResponse } from "next/server";
 import { logger } from "tongflow";
-import { apps, getDb, workflows } from "@/db";
+import { getDb, workflows } from "@/db";
 import type { AppParamRef } from "@/lib/app/app-snapshot";
+import { type AppPatch, getAppStore } from "@/lib/app/app-store.server";
 import {
     authorAppView,
     hashFlow,
@@ -48,13 +49,8 @@ async function loadWorkflow(id: string) {
     return workflow ?? null;
 }
 
-async function loadApp(workflowId: number) {
-    const db = await getDb();
-    return (
-        (await db.query.apps.findFirst({
-            where: eq(apps.workflowId, workflowId),
-        })) ?? null
-    );
+function loadApp(workflowId: number) {
+    return getAppStore().findByWorkflow(workflowId);
 }
 
 function notFound() {
@@ -152,33 +148,25 @@ export async function POST(request: NextRequest, context: { params: Params }) {
             });
         }
 
-        const db = await getDb();
-        const now = new Date();
+        const store = getAppStore();
         const values = {
             name: appName,
             description: appDescription,
             snapshot: JSON.stringify(built.snapshot),
             sourceHash: hashFlow(workflow.flow),
-            publishedAt: now,
+            publishedAt: new Date(),
         };
-        const [app] = existing
-            ? await db
-                  .update(apps)
-                  .set({
-                      ...values,
-                      ...(cover !== undefined ? { cover } : {}),
-                  })
-                  .where(eq(apps.id, existing.id))
-                  .returning()
-            : await db
-                  .insert(apps)
-                  .values({
-                      ...values,
-                      workflowId: workflow.id,
-                      token: newAppToken(),
-                      cover: cover !== undefined ? cover : workflow.cover,
-                  })
-                  .returning();
+        const app = existing
+            ? await store.update(existing.id, {
+                  ...values,
+                  ...(cover !== undefined ? { cover } : {}),
+              })
+            : await store.insert({
+                  ...values,
+                  workflowId: workflow.id,
+                  token: newAppToken(),
+                  cover: cover !== undefined ? cover : workflow.cover,
+              });
 
         return NextResponse.json(
             { app: authorAppView(app, workflow.flow) },
@@ -207,7 +195,7 @@ export async function PATCH(request: NextRequest, context: { params: Params }) {
         const body = await readBody(request);
         if (!body) return badRequest("Invalid request body");
 
-        const update: Partial<typeof apps.$inferInsert> = {};
+        const update: AppPatch = {};
 
         if (body.status !== undefined) {
             if (body.status !== "live" && body.status !== "offline") {
@@ -242,12 +230,7 @@ export async function PATCH(request: NextRequest, context: { params: Params }) {
             return badRequest("Nothing to change");
         }
 
-        const db = await getDb();
-        const [app] = await db
-            .update(apps)
-            .set(update)
-            .where(eq(apps.id, existing.id))
-            .returning();
+        const app = await getAppStore().update(existing.id, update);
         return NextResponse.json(
             { app: authorAppView(app, workflow.flow) },
             { headers: NO_STORE },

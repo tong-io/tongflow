@@ -6,6 +6,7 @@ import {
     missingFields,
     type RunState,
     reduceRunFrame,
+    restoreFormValues,
     runningState,
     runProgress,
 } from "./app-h5-model";
@@ -72,6 +73,37 @@ describe("form", () => {
             params: {},
         });
     });
+
+    it("restores a form left behind, keeping only what the App still has", () => {
+        expect(
+            restoreFormValues(view, {
+                fields: {
+                    photo: { fileKeys: ["apps/1/a.png"] },
+                    slogan: { texts: ["Hot"] },
+                    gone: { texts: ["x"] },
+                },
+                params: { "gen.duration": 8, "old.param": 1 },
+            }),
+        ).toEqual({
+            fields: {
+                photo: { fileKeys: ["apps/1/a.png"] },
+                slogan: { texts: ["Hot"] },
+            },
+            params: { "gen.duration": 8 },
+        });
+    });
+
+    it("ignores a malformed stored form", () => {
+        expect(restoreFormValues(view, "nope")).toEqual(
+            initialFormValues(view),
+        );
+        expect(
+            restoreFormValues(view, {
+                fields: { slogan: { texts: [1] } },
+                params: { "gen.duration": { x: 1 } },
+            }),
+        ).toEqual(initialFormValues(view));
+    });
 });
 
 describe("run frames", () => {
@@ -128,6 +160,24 @@ describe("run frames", () => {
                 data: { status: "failed", errors: ["GPU out of memory"] },
             }),
         ).toEqual({ phase: "failed", detail: "GPU out of memory" });
+    });
+
+    it("keeps a coded failure's code and params", () => {
+        expect(
+            fold(runningState("t1"), {
+                status: "FAILED",
+                data: {
+                    message: "OPENAI_API_KEY is not set",
+                    errorCode: "missing_api_key",
+                    errorParams: { key: "OPENAI_API_KEY" },
+                },
+            }),
+        ).toEqual({
+            phase: "failed",
+            code: "missing_api_key",
+            detail: "OPENAI_API_KEY is not set",
+            params: { key: "OPENAI_API_KEY" },
+        });
     });
 
     it("ends when stopped, and ignores frames once ended", () => {

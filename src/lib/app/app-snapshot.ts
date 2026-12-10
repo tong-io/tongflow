@@ -304,6 +304,40 @@ export function appSnapshotFileKeys(snapshot: AppSnapshot): Set<string> {
     return keys;
 }
 
+/**
+ * Every file key a snapshot refers to: what it shows (field defaults) and
+ * what it runs on (data nodes' frozen values, locked ones included).
+ */
+export function appSnapshotAllFileKeys(snapshot: AppSnapshot): Set<string> {
+    const keys = appSnapshotFileKeys(snapshot);
+    for (const d of snapshot.workflow.dataNodes) {
+        for (const k of d.staticData?.fileKeys ?? []) keys.add(k);
+    }
+    return keys;
+}
+
+/**
+ * The snapshot with every file key passed through `map` (both where it is
+ * shown and where it runs), e.g. after its files were copied elsewhere.
+ */
+export function mapAppSnapshotFileKeys(
+    snapshot: AppSnapshot,
+    map: (key: string) => string,
+): AppSnapshot {
+    const next = structuredClone(snapshot);
+    for (const f of next.fields) {
+        if (f.defaultValue?.fileKeys) {
+            f.defaultValue.fileKeys = f.defaultValue.fileKeys.map(map);
+        }
+    }
+    for (const d of next.workflow.dataNodes) {
+        if (d.staticData?.fileKeys) {
+            d.staticData.fileKeys = d.staticData.fileKeys.map(map);
+        }
+    }
+    return next;
+}
+
 /* ------------------------------------------------------------------ */
 /* One run                                                             */
 /* ------------------------------------------------------------------ */

@@ -58,6 +58,7 @@ const workspaceRoute = await import("@/app/api/workspace/[id]/route");
 const previewRoute = await import("@/app/api/workflow/[id]/app/preview/route");
 const workflowListRoute = await import("@/app/api/workspace/list/route");
 const { dispatchTask } = await import("@/lib/task/runner");
+const { appStore } = await import("@ext/app-store");
 
 const flow = JSON.stringify(
     (exampleWorkflow as unknown as { originalFlow: unknown }).originalFlow,
@@ -311,6 +312,32 @@ describe("App endpoints", () => {
         const res = await run(app.token);
         expect(res.status).toBe(409);
         expect(res.body.code).toBe("APP_NOT_READY");
+        // Run as the author, the link holder is not told which key.
+        expect(res.body).not.toHaveProperty("reason");
+    });
+
+    it("names the missing key when the opener runs it as their own", async () => {
+        decls.push({
+            pluginId: "tongflow-modal-ltx",
+            env: [{ key: "APP_TEST_UNSET_KEY", required: true }],
+        });
+        const store = appStore as { runsAs: "author" | "viewer" };
+        store.runsAs = "viewer";
+        try {
+            const res = await run(app.token);
+            expect(res.status).toBe(409);
+            expect(res.body).toMatchObject({
+                code: "APP_NOT_READY",
+                reason: { code: "missingKey", key: "APP_TEST_UNSET_KEY" },
+            });
+        } finally {
+            store.runsAs = "author";
+        }
+        const db = await getDb();
+        const row = await db.query.apps.findFirst({
+            where: eq(apps.id, app.id),
+        });
+        expect(row?.runCount).toBe(0);
     });
 
     it("stops at the run limit", async () => {
